@@ -1,4 +1,5 @@
 import { LAYOUT } from '../layoutConfig.js';
+import { WRAPPING_TEXT } from '../textLayout.js';
 
 // Target control profiles. Routing, datasource types and bindings live in componentMappings.js.
 export const FIELD_CONTROLS = {
@@ -71,7 +72,7 @@ export const FIELD_CONTROLS = {
         attributes: {
             TextAlignment: 'MiddleLeft',
             Padding: '0,0,0,0,100',
-            CanShrink: 'true'
+            CanShrink: 'false'
         },
         child: {
             controlType: 'XRCheckBox',
@@ -246,7 +247,7 @@ export const FIELD_CONTROLS = {
             TextAlignment: 'TopLeft',
             Borders: 'None',
             Padding: '2,2,0,0,100',
-            Multiline: 'false',
+            ...WRAPPING_TEXT,
             AllowMarkupText: 'true'
         },
     },
@@ -260,7 +261,7 @@ export const FIELD_CONTROLS = {
             TextAlignment: 'TopLeft',
             Borders: 'None',
             Padding: '2,2,0,0,100',
-            Multiline: 'false',
+            ...WRAPPING_TEXT,
             AllowMarkupText: 'true'
         },
     },

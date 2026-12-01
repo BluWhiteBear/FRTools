@@ -1,3 +1,4 @@
+import { waitForReportFonts } from './textLayout.js';
 import { collectGrids, reportProcedureName, quoteSqlIdentifier } from './gridModel.js';
 import { encodeReportTemplate, decodeReportTemplate } from './reportCodec.js';
 import { placeControlGroup } from './reportLayout.js';
@@ -342,11 +343,12 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 // Apply settings to the converter and regenerate the printout preview. This function is called after validating settings and confirming with the user if there are any conflicts. It updates the converter's state, regenerates the DevExpress JSON, updates the preview, and shows any overlap warnings.
-function doApplySettings()
+async function doApplySettings()
 {
     try {
     SettingsManager.saveSettings();
     applyLayoutSettingsFromUI();
+    await waitForReportFonts(Object.keys(LAYOUT).filter(key => key.startsWith('FONT_')).map(key => LAYOUT[key]));
 
     const formData = window.currentFormioData || window.lastUploadedForm;
     if (formData)
@@ -1005,7 +1007,7 @@ const UIHandlers = {
         const timeZoneAbbr = moment.tz(timeZone).zoneAbbr();
 
         const reader = new FileReader();
-        reader.onload = (e) =>
+        reader.onload = async (e) =>
         {
             try
             {
@@ -1067,6 +1069,8 @@ const UIHandlers = {
                 </div>`;
                         });
                     }
+
+                    await waitForReportFonts(Object.keys(LAYOUT).filter(key => key.startsWith('FONT_')).map(key => LAYOUT[key]));
 
                     // ? Generate DevExpress report
                     DevExpressConverter.state.devExpressJson = DevExpressConverter.transformToDevExpress(jsonData);

@@ -35,7 +35,30 @@ DevExpress inset. Ordinary field and grid-cell text padding remains in their
 presentation profiles. Container height is the actual child extent plus its
 bottom inset, without adding a second estimate or trailing sibling gap. Empty
 untitled panels are omitted. Titles and field labels still occupy their own
-configured height and intentionally increase the report height.
+configured minimum height and intentionally increase the report height.
+
+## Wrapped static text
+
+`textLayout.js` owns text measurement and HTML-to-report markup conversion.
+Labels, section titles, grid headers, and HTML/content blocks are measured at
+their final width using the report font, text padding, and supported markup.
+`LABEL_HEIGHT` and `INPUT_HEIGHT` are minimum heights. Taller text changes the
+child extent, which resizes enclosing layouts and moves following siblings.
+Side labels share a row with the value; the taller control sets the row height.
+
+The upload and settings paths wait for report fonts before conversion. Browser
+measurements use CSS pixels converted to hundredths of an inch, outside preview
+containers and isolated from page CSS. Generated text also enables `WordWrap`,
+`Multiline`, and `CanGrow`; panels retain `CanShrink: false`. Browser and native
+DevExpress font metrics can differ, so check the generated report in DevExpress.
+
+HTML conversion preserves paragraph/list boundaries and explicit line breaks,
+and translates supported emphasis, color, and point sizes into DevExpress
+markup. Uploaded HTML is never inserted directly into the measurement DOM.
+Arbitrary browser CSS, images, and interactive HTML are not rendered by this
+text-only projection. Change conversion and measurement together so both see
+the same markup. Run `tests/text-layout.test.mjs` for geometry/markup checks and
+open `tests/text-layout.browser.html` over HTTP for actual browser font checks.
 
 ## Add a regular input component
 

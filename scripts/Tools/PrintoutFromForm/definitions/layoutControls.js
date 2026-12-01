@@ -6,7 +6,7 @@ const zeroPadding = '0,0,0,0,100';
 function panel(borders, inset) {
     return {
         controlType: 'XRPanel',
-        attributes: { CanShrink: 'true', Borders: borders, Padding: zeroPadding },
+        attributes: { CanShrink: 'false', Borders: borders, Padding: zeroPadding },
         get insets() { const p = inset(); return { left: p, right: p, top: p, bottom: p }; }
     };
 }

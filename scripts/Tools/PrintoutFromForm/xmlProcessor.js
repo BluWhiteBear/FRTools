@@ -1,3 +1,4 @@
+import { htmlToReportMarkup } from './textLayout.js';
 //#region Imports
 
 import { XMLValidator } from './xmlValidator.js';
@@ -85,123 +86,7 @@ class XMLProcessor
 
     // ? Cleans HTML content for DevExpress markup compatibility
     // ? Whitelists allowed tags and transforms unsupported tags to supported equivalents
-    cleanHtml(html) 
-    {
-        // ! EARLY EXIT
-        // ? Check for empty input
-        if (!html) return '';
-
-        // ? First unescape any already escaped HTML
-        html = html.replace(/&quot;/g, '"')
-                  .replace(/&amp;/g, '&')
-                  .replace(/&lt;/g, '<')
-                  .replace(/&gt;/g, '>')
-                  .replace(/&apos;/g, "'");
-
-        // ? Define tag mappings for replacements
-        const headerSizes = {
-            h1: '14',
-            h2: '12',
-            h3: '11',
-            h4: '10',
-            h5: '9',
-            h6: '8'
-        };
-
-        // ? Stack to track open tags for proper nesting
-        const tagStack = [];
-        const processedHtml = [];
-        
-        // ? Convert HTML to tokens we can process
-        const tokens = html.match(/<[^>]+>|[^<]+/g) || [];
-        
-        for (const token of tokens)
-        {
-            if (!token.startsWith('<')) 
-            {
-                // ? Text content
-                processedHtml.push(token);
-                continue;
-            }
-
-            // ? Handle HTML tags
-            if (token.startsWith('</'))
-            {
-                // ? Closing tag
-                const tag = token.match(/<\/([^>]+)>/)[1].toLowerCase();
-                
-                // ? Find matching opening tag in stack
-                const stackIndex = tagStack.findIndex(t => t.tag === tag);
-                if (stackIndex !== -1)
-                {
-                    // ?Close all tags up to and including this one
-                    for (let i = tagStack.length - 1; i >= stackIndex; i--)
-                    {
-                        const closingTag = tagStack[i];
-                        processedHtml.push(`</${closingTag.devExpressTag}>`);
-                        tagStack.pop();
-                    }
-                }
-            } 
-            else
-            {
-                // ? Opening tag or self-closing tag
-                const match = token.match(/<([^>\s]+)([^>]*)>/);
-                if (!match) continue;
-                
-                const tag = match[1].toLowerCase();
-                const attrs = match[2];
-
-                // ? Handle style attribute for colors
-                const colorMatch = attrs.match(/style=["'](?:[^"']*?;)*?\s*color:\s*([^;"']+)(?:;[^"']*)?["']/i);
-                if (colorMatch)
-                {
-                    const color = colorMatch[1];
-                    tagStack.push({ tag: tag, devExpressTag: 'color' });
-                    processedHtml.push(`<color=${color}>`);
-                    continue;
-                }
-
-                // ? Handle header tags
-                if (tag.match(/^h[1-6]$/))
-                {
-                    const size = headerSizes[tag];
-                    tagStack.push({ tag: tag, devExpressTag: 'size' });
-                    processedHtml.push(`<size=${size}>`);
-                    continue;
-                }
-
-                // ? Handle common tag conversions
-                if (tag === 'strong')
-                {
-                    tagStack.push({ tag: tag, devExpressTag: 'b' });
-                    processedHtml.push('<b>');
-                } 
-                else if (tag === 'em')
-                {
-                    tagStack.push({ tag: tag, devExpressTag: 'i' });
-                    processedHtml.push('<i>');
-                } 
-                else if (tag === 'br')
-                {
-                    processedHtml.push('<br>');
-                } 
-                else if (['b', 'i', 'u', 's'].includes(tag))
-                {
-                    tagStack.push({ tag: tag, devExpressTag: tag });
-                    processedHtml.push(`<${tag}>`);
-                }
-            }
-        }
-
-        // ? Close any remaining open tags
-        for (let i = tagStack.length - 1; i >= 0; i--)
-        {
-            processedHtml.push(`</${tagStack[i].devExpressTag}>`);
-        }
-
-        return processedHtml.join('');
-    }
+    cleanHtml(html) { return htmlToReportMarkup(html); }
 
     // ? Escapes special XML characters in attribute values (specifically for HTML display)
     // ? Returns the escaped text as a string

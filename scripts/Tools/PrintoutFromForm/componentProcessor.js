@@ -1,3 +1,4 @@
+import { ReportTextMeasurer, WRAPPING_TEXT } from './textLayout.js';
 import { layoutInsets } from './reportLayout.js';
 import { getComponentMapping, bindingProperty } from './componentMappings.js';
 import { getColumnWidths, gridColumns } from './formSchema.js';
@@ -16,23 +17,16 @@ from './devexpress-definitions.js';
 
 export class ComponentProcessor
 {
-    constructor(xmlProcessor, warnings = [])
-    {
+    constructor(xmlProcessor, warnings = [], textMeasurer = null) {
         this.xmlProcessor = xmlProcessor;
         this.warnings = warnings;
         this.currentY = 0;
-
-        // ? Create measurement div for HTML content
-        this.measureDiv = document.createElement('div');
-        this.measureDiv.style.position = 'absolute';
-        this.measureDiv.style.visibility = 'hidden';
-        this.measureDiv.style.fontFamily = LAYOUT.FONT_FIELDOUTPUT.split(',')[0];
-        this.measureDiv.style.fontSize = LAYOUT.FONT_FIELDOUTPUT.split(',')[1].trim();
-        this.measureDiv.style.fontWeight = LAYOUT.FONT_FIELDOUTPUT.includes('Bold') ? 'bold' : 'normal';
-
+        this.textMeasurer = textMeasurer || new ReportTextMeasurer(() => warnings.push({
+            type: 'text_measurement_unavailable',
+            message: 'Text measurement is unavailable. Minimum text heights were used; verify wrapping in a browser.'
+        }));
     }
-
-    dispose() { this.measureDiv.remove(); }
+    dispose() { this.textMeasurer.dispose?.(); }
 
     // ? Check if a given component should be hidden
     isHidden(component)
@@ -47,39 +41,9 @@ export class ComponentProcessor
         return false;
     }
 
-    // ? Calculate height needed for HTML content
-    calculateHtmlHeight(content, width)
-    {
-        if (!this.measureDiv.isConnected) document.body.appendChild(this.measureDiv);
-        // Report units are hundredths of an inch; browser measurements are CSS pixels.
-        const pixelsPerUnit = 96 / 100;
-        // ? Set width and reset height
-        this.measureDiv.style.width = `${width * pixelsPerUnit}px`;
-        this.measureDiv.style.height = 'auto';
-
-        // ? Convert DevExpress markup tags to HTML for measurement
-        let measureContent = content
-            .replace(/<size=(\d+)>/g, (_, size) => `<span style="font-size:${size}pt">`)
-            .replace(/<\/size>/g, '</span>')
-            .replace(/<color=([^>]+)>/g, (_, color) => `<span style="color:${color}">`)
-            .replace(/<\/color>/g, '</span>');
-
-        // ? Set content and calculate height
-        this.measureDiv.innerHTML = measureContent;
-        
-        // ? Get the actual height including any margins
-        const style = window.getComputedStyle(this.measureDiv);
-        const marginTop = parseFloat(style.marginTop) || 0;
-        const marginBottom = parseFloat(style.marginBottom) || 0;
-        
-        // ? Calculate height with actual margins
-        const height = Math.ceil((this.measureDiv.offsetHeight + marginTop + marginBottom) / pixelsPerUnit);
-
-        // ? Clear content
-        this.measureDiv.innerHTML = '';
-
-        // ? Return height, minimum INPUT_HEIGHT for empty content
-        return Math.max(LAYOUT.INPUT_HEIGHT, height);
+    calculateHtmlHeight(markup, width, attributes = {}) {
+        return this.textMeasurer.measure(markup, width, { Font: LAYOUT.FONT_FIELDOUTPUT,
+            Padding: '2,2,0,0,100', ...attributes }, LAYOUT.INPUT_HEIGHT, true);
     }
 
     // ? Main entry point for processing components
@@ -198,10 +162,16 @@ export class ComponentProcessor
                     Text: column.label || column.key || '',
                     Weight: '1',
                     ...def.headerTable.cellAttributes,
+                    ...WRAPPING_TEXT,
                     Font: LAYOUT.FONT_FIELDLABEL
                 });
                 headerCells.addChild(cell);
             });
+
+            const headerHeight = Math.max(LAYOUT.LABEL_HEIGHT, ...visibleColumns.map(column =>
+                this.textMeasurer.measure(column.label || column.key || '', containerWidth / visibleColumns.length,
+                    { ...def.headerTable.cellAttributes, Font: LAYOUT.FONT_FIELDLABEL }, LAYOUT.LABEL_HEIGHT, false)));
+            headerTable.attributes.SizeF = containerWidth + ',' + headerHeight;
 
             // ? Build the header structure
             headerRow.addChild(headerCells);
@@ -282,78 +252,37 @@ export class ComponentProcessor
                 break;
 
             default:
-                // ? Handle regular fields (label + value pair)
-                let componentX = xOffset;
-                let componentWidth = containerWidth;
-                let labelOffset = 0;
-
-                if (def.requiresLabel && component.label && !component.hideLabel)
-                {
-                    if (component.labelPosition === 'bottom')
-                    {
-                        // ? For bottom labels, we'll create and position the label after the value component
-                        componentX = xOffset;
-                        componentWidth = containerWidth;
-                    } 
-                    else
-                    {
-                        // ? For all other positions, create label immediately
-                        const result = this.createLabelNode(component, containerWidth, xOffset);
-                        
-                        if (result.node !== undefined)
-                        {
-                            // ? New format with positioning info
-                            nodes.push(result.node);
-                            componentX = result.componentX;
-                            componentWidth = result.componentWidth;
-                            
-                            if (component.labelPosition === 'top')
-                            {
-                                this.currentY += LAYOUT.LABEL_HEIGHT + LAYOUT.LABEL_VALUE_GAP;
-                            }
-                        } 
-                        else
-                        {
-                            // ? Old format (direct node)
-                            nodes.push(result);
-                            this.currentY += LAYOUT.LABEL_HEIGHT;
-                        }
-                    }
-                }
-
-                // ? Create the value component first
-                const valueNode = this.createValueNode(component, componentWidth, componentX);
-                nodes.push(valueNode);
-                
-                // ? Get value component height for positioning
-                const valueHeight = parseFloat(valueNode.attributes.SizeF.split(',')[1]);
-
-                if (def.requiresLabel && component.label && !component.hideLabel && component.labelPosition === 'bottom')
-                {
-                    // ? For bottom labels, create the label after the value and position it below
-                    const labelY = this.currentY + valueHeight + LAYOUT.LABEL_VALUE_GAP;
-                    this.currentY = labelY; // ? Temporarily move currentY to where label should go
-                    const result = this.createLabelNode(component, containerWidth, xOffset);
-
-                    if (result.node !== undefined)
-                    {
-                        nodes.push(result.node);
-
-                        // ? Get label height for final positioning
-                        const labelHeight = parseFloat(result.node.attributes.SizeF.split(',')[1]);
-                        this.currentY += labelHeight;
-                    }
-                    else
-                    {
-                        this.currentY = this.currentY + valueHeight + LAYOUT.VERTICAL_SPACING;
-                    }
-                }
-                else
-                {
-                    this.currentY += valueHeight;
-                }
+                nodes.push(...this.processField(component, containerWidth, xOffset, def));
         }
+        return nodes;
+    }
 
+    // Labels and values share a row only for side labels. The row's visual
+    // bottom (including the taller label) owns the following sibling position.
+    processField(component, width, x, def) {
+        const nodes = [], rowY = this.currentY;
+        const position = component.labelPosition || 'top';
+        const hasLabel = def.requiresLabel && component.label && !component.hideLabel;
+        let valueX = x, valueWidth = width;
+        if (hasLabel && position !== 'bottom') {
+            const result = this.createLabelNode(component, width, x);
+            const label = result.node || result;
+            nodes.push(label);
+            valueX = result.componentX ?? x;
+            valueWidth = result.componentWidth ?? width;
+            if (!position.startsWith('left-') && !position.startsWith('right-')) {
+                this.currentY = rowY + Number(label.attributes.SizeF.split(',')[1]) + LAYOUT.LABEL_VALUE_GAP;
+            }
+        }
+        const value = this.createValueNode(component, valueWidth, valueX);
+        nodes.push(value);
+        const valueBottom = this.currentY + Number(value.attributes.SizeF.split(',')[1]);
+        if (hasLabel && position === 'bottom') {
+            this.currentY = valueBottom + LAYOUT.LABEL_VALUE_GAP;
+            const result = this.createLabelNode(component, width, x);
+            nodes.push(result.node || result);
+        }
+        this.currentY = Math.max(...nodes.map(node => Number(node.attributes.LocationFloat.split(',')[1]) + Number(node.attributes.SizeF.split(',')[1])));
         return nodes;
     }
 
@@ -397,14 +326,13 @@ export class ComponentProcessor
         // ? If container has a label and it's not hidden, add it first
         if (heading && !component.hideLabel)
         {
-            // ? Estimate label width needed for the label text
-            const labelWidth = this.estimateLabelWidth(heading);
+            // Section titles wrap across the available content width.
+            const labelWidth = Math.max(1, containerWidth - insets.left - insets.right);
 
-            // ? Create label with text-based width and proper position (no extra inset for labels)
-            const result = this.createLabelNode({ ...component, label: heading }, Math.min(labelWidth, containerWidth - insets.left - insets.right), insets.left);
+            const result = this.createLabelNode({ ...component, label: heading, labelPosition: 'top' }, labelWidth, insets.left);
             const labelNode = result.node !== undefined ? result.node : result;
             controlsNode.addChild(labelNode);
-            this.currentY += LAYOUT.LABEL_HEIGHT; // ? Label height
+            this.currentY += Number(labelNode.attributes.SizeF.split(',')[1]) + LAYOUT.LABEL_VALUE_GAP;
         }
 
         // ? Process nested components with adjusted width and offset
@@ -583,7 +511,7 @@ export class ComponentProcessor
     calculateLabelPosition(position, componentWidth, labelWidth, xOffset) {
         // ? Default to top position if not specified
         position = position || 'top';
-        const spacing = LAYOUT.LABEL_HORIZONTAL_GAP;     // ? Spacing between label and component
+        let spacing = LAYOUT.LABEL_HORIZONTAL_GAP;     // ? Spacing between label and component
 
         // ? Ensure label width is reasonable
         labelWidth = Math.min(
@@ -594,6 +522,7 @@ export class ComponentProcessor
                 : componentWidth
         );
 
+        spacing = Math.min(spacing, Math.max(0, componentWidth - labelWidth - 1));
         switch (position) {
             case 'left-left':
             case 'left-right':
@@ -623,53 +552,21 @@ export class ComponentProcessor
         }
     }
 
-    // ? Create label node with positioning logic
-    createLabelNode(component, width, xOffset)
-    {
-        const def = DevExpressHelpers.getComponentDef(component.type);
+    createLabelNode(component, width, xOffset) {
         const isPanel = getComponentMapping(component.type)?.renderer === 'container';
-        const labelStyle = DevExpressHelpers.getLabelStyle(component.isHeader ? 'header' : (isPanel ? 'sectionHeader' : 'default'));
-        const height = component.isHeader ? 50 : LAYOUT.LABEL_HEIGHT;
-
-        // ? If no labelPosition or isHeader, create simple label
-        if (!component.labelPosition || component.isHeader)
-        {
-            return this.xmlProcessor.createItemNode(undefined, 'XRLabel',
-            {
-                Name: `label_${component.key || `field${Date.now()}`}`,
-                Text: component.label || '',
-                SizeF: `${width},${height}`,
-                LocationFloat: `${xOffset},${this.currentY}`,
-                ...labelStyle
-            });
-        }
-
-        // ? Calculate a reasonable label width based on text length
-        const labelText = component.label || '';
-        const estimatedLabelWidth = this.estimateLabelWidth(labelText);
-
-        // ? Calculate position for label based on labelPosition
-        const position = this.calculateLabelPosition(
-            component.labelPosition,
-            width,
-            estimatedLabelWidth,
-            xOffset
-        );
-
-        const node = this.xmlProcessor.createItemNode(undefined, 'XRLabel',
-        {
-            Name: `label_${component.key || `field${Date.now()}`}`,
-            Text: component.label || '',
-            SizeF: `${position.width},${height}`,
-            LocationFloat: `${position.x},${this.currentY}`,
-            ...labelStyle
+        const style = DevExpressHelpers.getLabelStyle(component.isHeader ? 'header' : isPanel ? 'sectionHeader' : 'default');
+        const position = this.calculateLabelPosition(component.isHeader ? 'top' : component.labelPosition,
+            width, this.estimateLabelWidth(component.label || ''), xOffset);
+        const minimum = component.isHeader ? 50 : LAYOUT.LABEL_HEIGHT;
+        const height = this.textMeasurer.measure(component.label || '', position.width, style, minimum, false);
+        const node = this.xmlProcessor.createItemNode(undefined, 'XRLabel', {
+            ...style, ...WRAPPING_TEXT,
+            Name: 'label_' + (component.key || 'field' + this.xmlProcessor.currentItemNum),
+            Text: component.label || '', SizeF: position.width + ',' + height,
+            LocationFloat: position.x + ',' + this.currentY
         });
-
-        // ? For normal fields (not headers) with label positioning
-        return {
-            node: node,
-            componentX: position.componentX,
-            componentWidth: position.componentWidth
+        return !component.labelPosition || component.isHeader ? node : {
+            node, componentX: position.componentX, componentWidth: position.componentWidth
         };
     }
 
@@ -680,7 +577,7 @@ export class ComponentProcessor
         let componentHeight = def.defaultHeight;
 
         // ? Apply width multiplier if defined
-        const finalWidth = DevExpressHelpers.calculateComponentWidth(width, def);
+        const finalWidth = Math.max(1, DevExpressHelpers.calculateComponentWidth(width, def));
 
         // ? For radio buttons, create a panel containing multiple checkboxes
         if (def.child)
@@ -688,19 +585,20 @@ export class ComponentProcessor
             return this.createRadioButtonsNode(component, finalWidth, xOffset, def);
         }
 
-        // ? For components with HTML content, calculate height based on content
-        if ((def.useContentAsText || def.useHtmlAsText) && (component.content || component.html))
-        {
-            const htmlContent = component.content || component.html;
-            // ? Clean the HTML before calculating height to match what will be displayed
-            const cleanedHtml = this.xmlProcessor.cleanHtml(htmlContent);
-            componentHeight = this.calculateHtmlHeight(cleanedHtml, finalWidth);
+        const staticContent = def.useContentAsText || def.useHtmlAsText;
+        let cleanedHtml = '';
+        if (staticContent) {
+            let html = component.content || component.html || '';
+            if (component.type === 'htmlelement' && /^(h[1-6]|p|div|blockquote|ul|ol|li)$/i.test(component.tag || '')) html = '<' + component.tag + '>' + html + '</' + component.tag + '>';
+            cleanedHtml = this.xmlProcessor.cleanHtml(html);
+            componentHeight = this.calculateHtmlHeight(cleanedHtml, finalWidth, def.attributes);
         }
 
         const node = this.xmlProcessor.createItemNode(undefined, def.controlType,
         {
             Name: component.key || `field${Date.now()}`,
             ...def.attributes,
+            ...(staticContent ? WRAPPING_TEXT : {}),
             SizeF: `${finalWidth},${componentHeight}`,
             LocationFloat: `${xOffset},${this.currentY}`,
             Font: LAYOUT.FONT_FIELDOUTPUT
@@ -714,11 +612,6 @@ export class ComponentProcessor
         // ? For components that use HTML content (content or html property)
         else if ((def.useContentAsText || def.useHtmlAsText) && (component.content || component.html))
         {
-            // ? Get the HTML content from either content or html property
-            const htmlContent = component.content || component.html;
-            // ? Clean HTML tags and convert to DevExpress supported format
-            const cleanedHtml = this.xmlProcessor.cleanHtml(htmlContent);
-            // ? Set the text without escaping HTML tags (since AllowMarkupText is true)
             node.attributes.Text = cleanedHtml;
         }
 
@@ -1029,11 +922,12 @@ export class ComponentProcessor
             {
                 const labelNode = this.createLabelNode(
                 {
+                    type: 'panel',
                     label: tab.label,
                     key: `${tab.key || `tab${index + 1}`}_label`
                 }, Math.max(1, containerWidth - insets.left - insets.right), insets.left);
                 controlsNode.addChild(labelNode);
-                this.currentY += LAYOUT.LABEL_HEIGHT; // ? Label height
+                this.currentY += Number(labelNode.attributes.SizeF.split(',')[1]) + LAYOUT.LABEL_VALUE_GAP;
             }
 
             // ? Process components in this tab

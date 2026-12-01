@@ -161,6 +161,7 @@ test('rendered containers fit their children and keep headings in local coordina
     const processor = new ComponentProcessor(new XMLProcessor());
     const [panel] = processor.processComponents([{ type: 'panel', key: 'panel', title: 'Section', label: 'Panel', components: [field('one')] }], 300, 150);
     const children = panel.children[0].children;
+    assert.equal(panel.attributes.CanShrink, 'false');
     assert.equal(children[0].attributes.LocationFloat, '0,0');
     assert.equal(children[0].attributes.Text, 'Section');
     const height = Number(panel.attributes.SizeF.split(',')[1]);

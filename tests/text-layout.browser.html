@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Printout text layout browser checks</title>
+<style>
+/* Deliberately hostile page styles must not affect report measurements. */
+div { padding: 80px; margin: 50px; font-size: 60px; line-height: 3; }
+b { font-size: 90px; }
+</style>
+<pre id="results">RUNNING</pre>
+<script type="module">
+import { ReportTextMeasurer, htmlToReportMarkup, waitForReportFonts } from '../scripts/Tools/PrintoutFromForm/textLayout.js';
+import { ComponentProcessor } from '../scripts/Tools/PrintoutFromForm/componentProcessor.js';
+import { XMLProcessor } from '../scripts/Tools/PrintoutFromForm/xmlProcessor.js';
+import { LAYOUT } from '../scripts/Tools/PrintoutFromForm/layoutConfig.js';
+window.LAYOUT = LAYOUT;
+const results = [];
+const assert = (value, message) => { if (!value) throw new Error(message); };
+const run = (name, fn) => {
+    try { fn(); results.push({ name, pass: true }); }
+    catch (error) { results.push({ name, pass: false, error: error.message }); }
+};
+await waitForReportFonts(['Arial, 12pt']);
+const measurer = new ReportTextMeasurer(() => { throw new Error('Browser measurement unavailable'); });
+const attrs = { Font: 'Arial, 12pt', Padding: '2,2,0,0,100' };
+const text = 'A field label with enough words to wrap onto several lines in a narrow column.';
+run('real font measurements wrap at the available width', () => {
+    const narrow = measurer.measure(text, 130, attrs, 30);
+    const wide = measurer.measure(text, 700, attrs, 30);
+    assert(narrow > wide * 2, 'Narrow text did not become taller');
+    assert(wide === 30, 'Page CSS affected the single-line minimum');
+});
+run('paragraphs and larger markup increase measured height', () => {
+    const one = measurer.measure('one', 200, attrs, 30, true);
+    const paragraphs = measurer.measure(htmlToReportMarkup('<p>one</p><p>two</p><p>three</p>'), 200, attrs, 30, true);
+    const large = measurer.measure(htmlToReportMarkup('<span style="font-size:36pt">one</span>'), 200, attrs, 30, true);
+    assert(paragraphs > one * 1.5, 'Paragraph breaks were lost');
+    assert(large > one, 'Markup font size was ignored');
+    assert(measurer.measure('<b>one</b>', 200, attrs, 30, true) === 30, 'Page bold CSS leaked into markup');
+});
+run('uploaded markup cannot create active elements', () => {
+    window.textLayoutUnsafe = false;
+    measurer.measure(htmlToReportMarkup('<img src=x onerror="window.textLayoutUnsafe=true"><script>window.textLayoutUnsafe=true</' + 'script><b>safe</b>'), 200, attrs, 30, true);
+    assert(!window.textLayoutUnsafe, 'Uploaded markup executed');
+    assert(!measurer.element.querySelector('img,script'), 'An active HTML element was inserted');
+});
+run('wrapped content expands its panel and moves the next field', () => {
+    const oldFont = LAYOUT.FONT_FIELDLABEL;
+    LAYOUT.FONT_FIELDLABEL = 'Arial, 12pt';
+    const processor = new ComponentProcessor(new XMLProcessor());
+    try {
+        const nodes = processor.processComponents([
+            { type: 'panel', key: 'panel', hideLabel: true, components: [
+                { type: 'textfield', key: 'first', label: text, input: true }
+            ] },
+            { type: 'textfield', key: 'next', label: 'Next', input: true }
+        ], 130);
+        const panel = nodes.find(node => node.attributes.Name === 'panel');
+        const children = panel.children.find(node => node.type === 'Controls').children;
+        const label = children.find(node => node.attributes.Name === 'label_first');
+        const h = node => Number(node.attributes.SizeF.split(',')[1]);
+        const y = node => Number(node.attributes.LocationFloat.split(',')[1]);
+        assert(h(label) > LAYOUT.LABEL_HEIGHT, 'Field label kept a single-line height');
+        assert(h(panel) >= h(label) + LAYOUT.INPUT_HEIGHT, 'Panel clipped its children');
+        assert(y(nodes.find(node => node.attributes.Name === 'label_next')) >= y(panel) + h(panel), 'Following field overlaps the panel');
+    } finally { processor.dispose(); LAYOUT.FONT_FIELDLABEL = oldFont; }
+});
+measurer.dispose();
+document.getElementById('results').textContent = JSON.stringify(results, null, 2);
+document.title = results.every(result => result.pass) ? 'PASS: text layout' : 'FAIL: text layout';
+</script>
