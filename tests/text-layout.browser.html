@@ -37,6 +37,23 @@ run('paragraphs and larger markup increase measured height', () => {
     assert(large > one, 'Markup font size was ignored');
     assert(measurer.measure('<b>one</b>', 200, attrs, 30, true) === 30, 'Page bold CSS leaked into markup');
 });
+run('Member ID fits beside its full-width output without unnecessary wrapping', () => {
+    const oldFont = LAYOUT.FONT_FIELDLABEL;
+    LAYOUT.FONT_FIELDLABEL = 'Arial, 12pt';
+    const processor = new ComponentProcessor(new XMLProcessor());
+    try {
+        for (const labelPosition of ['left-left', 'right-left']) {
+            const nodes = processor.processComponents([
+                { type: 'textfield', key: 'member', label: 'Member ID', labelPosition, input: true }
+            ], 200);
+            const label = nodes.find(node => node.attributes.Name === 'label_member');
+            const output = nodes.find(node => node.attributes.Name === 'member');
+            const width = node => Number(node.attributes.SizeF.split(',')[0]);
+            assert(Number(label.attributes.SizeF.split(',')[1]) === LAYOUT.LABEL_HEIGHT, 'Member ID wrapped unnecessarily');
+            assert(width(label) + width(output) + LAYOUT.LABEL_HORIZONTAL_GAP === 200, 'Field left unused width');
+        }
+    } finally { processor.dispose(); LAYOUT.FONT_FIELDLABEL = oldFont; }
+});
 run('uploaded markup cannot create active elements', () => {
     window.textLayoutUnsafe = false;
     measurer.measure(htmlToReportMarkup('<img src=x onerror="window.textLayoutUnsafe=true"><script>window.textLayoutUnsafe=true</' + 'script><b>safe</b>'), 200, attrs, 30, true);
@@ -62,6 +79,24 @@ run('wrapped content expands its panel and moves the next field', () => {
         assert(h(label) > LAYOUT.LABEL_HEIGHT, 'Field label kept a single-line height');
         assert(h(panel) >= h(label) + LAYOUT.INPUT_HEIGHT, 'Panel clipped its children');
         assert(y(nodes.find(node => node.attributes.Name === 'label_next')) >= y(panel) + h(panel), 'Following field overlaps the panel');
+    } finally { processor.dispose(); LAYOUT.FONT_FIELDLABEL = oldFont; }
+});
+run('household grid headers grow their complete row and table', () => {
+    const title = 'Family/Household members (Please list all members in your household) and age for each number';
+    const oldFont = LAYOUT.FONT_FIELDLABEL;
+    LAYOUT.FONT_FIELDLABEL = 'Arial, 12pt';
+    const processor = new ComponentProcessor(new XMLProcessor());
+    try {
+        for (const type of ['formgrid', 'datagrid']) {
+            const [grid] = processor.processComponents([{ type, key: 'family', components: [
+                { type: 'textfield', key: 'name', label: '<b>' + title + '</b>', input: true },
+                { type: 'number', key: 'age', label: 'Age', input: true }
+            ] }], 400);
+            const table = grid.headerContent[0];
+            const height = Number(table.attributes.SizeF.split(',')[1]);
+            assert(height > LAYOUT.LABEL_HEIGHT * 2, 'Household header retained a single-line table height');
+            assert(table.children[0].children[0].attributes.HeightF === height, 'Header row and table heights differ');
+        }
     } finally { processor.dispose(); LAYOUT.FONT_FIELDLABEL = oldFont; }
 });
 measurer.dispose();

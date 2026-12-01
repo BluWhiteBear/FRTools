@@ -51,6 +51,62 @@ test('measured height propagates through nested containers and uses full heading
     assert.equal(calls.find(call => call.text === 'Wrap heading').attrs.Font, LAYOUT.FONT_SECTIONHEADER);
 });
 
+test('side label and output fill their allocated row with a compact gap', () => {
+    for (const labelPosition of ['left-left', 'left-right', 'right-left', 'right-right']) {
+        const p = processor();
+        p.textMeasurer.measureWidth = () => 42;
+        const [label, value] = p.processComponents([field('member', { label: 'Member ID', labelPosition })], 180, 15);
+        const w = node => Number(node.attributes.SizeF.split(',')[0]);
+        const x = node => Number(node.attributes.LocationFloat.split(',')[0]);
+        assert.equal(w(label), 42);
+        assert.equal(w(label) + LAYOUT.LABEL_HORIZONTAL_GAP + w(value), 180);
+        assert.equal(Math.min(x(label), x(value)), 15);
+        assert.equal(Math.max(x(label) + w(label), x(value) + w(value)), 195);
+        const left = labelPosition.startsWith('left') ? label : value;
+        const right = left === label ? value : label;
+        assert.equal(x(right) - x(left) - w(left), 2);
+    }
+});
+
+test('field outputs use the complete available width for every built-in profile', () => {
+    for (const type of ['textfield', 'textarea', 'number', 'select', 'email', 'url', 'phoneNumber', 'address', 'datetime', 'day', 'currency', 'signature']) {
+        const p = processor();
+        const [value] = p.processComponents([field('value', { type, hideLabel: true })], 137, 12);
+        assert.equal(Number(value.attributes.SizeF.split(',')[0]), 137, type);
+    }
+});
+
+test('long side labels preserve output space and narrow rows stay within bounds', () => {
+    for (const available of [1, 8, 75, 300]) {
+        const p = processor();
+        p.textMeasurer.measureWidth = () => 1000;
+        const [label, value] = p.processComponents([field('long', { labelPosition: 'left-left' })], available);
+        const width = node => Number(node.attributes.SizeF.split(',')[0]);
+        assert.ok(width(value) >= Math.min(1, available));
+        assert.ok(Number(value.attributes.LocationFloat.split(',')[0]) + width(value) <= available);
+        assert.ok(width(label) <= available / 2);
+    }
+});
+
+test('fields reach the content edge inside table cells and columns', () => {
+    const member = field('member', { label: 'Member ID', labelPosition: 'left-left' });
+    for (const component of [
+        { type: 'table', rows: [[{ components: [member] }]] },
+        { type: 'columns', columns: [{ width: 12, components: [member] }] }
+    ]) {
+        const p = processor();
+        p.textMeasurer.measureWidth = () => 42;
+        const [root] = p.processComponents([component], 180);
+        const descendants = node => [node, ...(node.children || []).flatMap(descendants)];
+        const all = descendants(root);
+        const label = all.find(node => node.attributes?.Name === 'label_member');
+        const value = all.find(node => node.attributes?.Name === 'member');
+        const inset = component.type === 'table' ? LAYOUT.TABLE_CELL_PADDING : LAYOUT.COLUMN_PADDING;
+        assert.equal(Number(label.attributes.LocationFloat.split(',')[0]), inset);
+        assert.equal(Number(value.attributes.LocationFloat.split(',')[0]) + Number(value.attributes.SizeF.split(',')[0]), 180 - inset);
+    }
+});
+
 test('HTML/content is measured once using the exact converted markup, font and padding', () => {
     for (const component of [{ type: 'content', html: '<p>Wrap</p><p><strong>second</strong></p>' },
         { type: 'htmlelement', tag: 'h2', content: 'Wrap heading' }]) {
@@ -84,6 +140,34 @@ test('columns, tables, tabs and grid headers consume measured heights', () => {
     assert.equal(height(grid.headerContent[0]), 90);
 });
 
+test('grid headers serialize the tallest measured cell as both row and table height', () => {
+    const title = 'Family/Household members (Please list all members in your household) and age for each number';
+    for (const type of ['datagrid', 'formgrid', 'editgrid']) {
+        const xml = new XMLProcessor(), calls = [];
+        const p = new ComponentProcessor(xml, [], { measure(text, width, attrs, minimum, markup) {
+            calls.push({ text, width, attrs, markup });
+            return text.includes('Family/Household') ? 90 : minimum;
+        } });
+        const [grid] = p.processComponents([{ type, key: 'family', components: [
+            field('name', { label: '<b>' + title + '</b>' }), field('age'), field('hidden', { hidden: true })
+        ] }], 300);
+        const table = grid.headerContent[0];
+        const row = table.children[0].children[0];
+        assert.equal(height(table), 90);
+        assert.equal(row.attributes.HeightF, 90);
+        assert.equal(row.children[0].children.length, 2);
+        assert.ok(calls.every(call => call.width === 150 && call.markup));
+        assert.equal(calls[0].text, '<b>' + title + '</b>');
+        assert.equal(calls[0].attrs.Padding, '5,5,5,5,100');
+        assert.equal(calls[0].attrs.CanGrow, 'true');
+        assert.equal(table.attributes.CanGrow, 'true');
+        const serialized = xml.generateXML(table);
+        assert.match(serialized, /SizeF="300,90"/);
+        assert.match(serialized, /HeightF="90"/);
+        assert.match(serialized, /AllowMarkupText="true"/);
+    }
+});
+
 test('HTML conversion preserves blocks, explicit line breaks, escaped literals and nested formatting', () => {
     assert.equal(htmlToReportMarkup('<p>one</p><p>two</p>'), 'one<br>two');
     assert.equal(htmlToReportMarkup('<p>one<br><br>two</p>'), 'one<br><br>two');
@@ -102,7 +186,7 @@ test('measurement isolates CSS, converts units/padding and invalidates cached fo
         createElement(tag) {
             const element = { tag, style: {}, children: [], isConnected: false,
                 appendChild(child) { this.children.push(child); }, replaceChildren() { this.children = []; },
-                getBoundingClientRect() { measurements++; return { height: 80 }; },
+                getBoundingClientRect() { measurements++; return { height: 80, width: 96 }; },
                 remove() { this.isConnected = false; } };
             Object.defineProperty(element, 'innerHTML', { set() { throw new Error('Measurement must not insert uploaded HTML'); } });
             made.push(element); return element;
@@ -122,6 +206,11 @@ test('measurement isolates CSS, converts units/padding and invalidates cached fo
         assert.equal(measurements, 1);
         measurer.measure('<b>text</b>', 200, { ...attrs, Font: 'Arial, 14pt' }, 30, true);
         assert.equal(measurements, 2);
+        assert.equal(measurer.measureWidth('Member ID', attrs), 101);
+        assert.equal(element.style.width, 'max-content');
+        assert.equal(element.style.whiteSpace, 'pre');
+        assert.equal(measurer.measureWidth('Member ID', attrs), 101);
+        assert.equal(measurements, 3);
         measurer.dispose();
         assert.equal(element.isConnected, false);
     } finally { globalThis.document = original; }

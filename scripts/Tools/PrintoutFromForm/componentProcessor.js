@@ -23,7 +23,7 @@ export class ComponentProcessor
         this.currentY = 0;
         this.textMeasurer = textMeasurer || new ReportTextMeasurer(() => warnings.push({
             type: 'text_measurement_unavailable',
-            message: 'Text measurement is unavailable. Minimum text heights were used; verify wrapping in a browser.'
+            message: 'Text measurement is unavailable. Estimated label widths and minimum text heights were used; verify wrapping in a browser.'
         }));
     }
     dispose() { this.textMeasurer.dispose?.(); }
@@ -159,19 +159,23 @@ export class ComponentProcessor
             visibleColumns.forEach((column, index) => {
                 //console.log('[DEBUG] Creating XRTableCell for field label. Font:', LAYOUT.FONT_FIELDLABEL);
                 const cell = this.xmlProcessor.createItemNode(index + 1, 'XRTableCell', {
-                    Text: column.label || column.key || '',
+                    Text: this.xmlProcessor.cleanHtml(column.label || column.key || ''),
                     Weight: '1',
                     ...def.headerTable.cellAttributes,
                     ...WRAPPING_TEXT,
+                    AllowMarkupText: 'true',
                     Font: LAYOUT.FONT_FIELDLABEL
                 });
                 headerCells.addChild(cell);
             });
 
-            const headerHeight = Math.max(LAYOUT.LABEL_HEIGHT, ...visibleColumns.map(column =>
-                this.textMeasurer.measure(column.label || column.key || '', containerWidth / visibleColumns.length,
-                    { ...def.headerTable.cellAttributes, Font: LAYOUT.FONT_FIELDLABEL }, LAYOUT.LABEL_HEIGHT, false)));
+            // Measure what is serialized, at the width each equal-weight cell
+            // receives. The tallest cell determines the entire header row.
+            const headerHeight = Math.max(LAYOUT.LABEL_HEIGHT, ...headerCells.children.map(cell =>
+                this.textMeasurer.measure(cell.attributes.Text, containerWidth / visibleColumns.length,
+                    cell.attributes, LAYOUT.LABEL_HEIGHT, true)));
             headerTable.attributes.SizeF = containerWidth + ',' + headerHeight;
+            headerRow.attributes.HeightF = headerHeight;
 
             // ? Build the header structure
             headerRow.addChild(headerCells);
@@ -491,36 +495,15 @@ export class ComponentProcessor
         return nodes;
     }
 
-    // ? Estimates width needed for label text
-    estimateLabelWidth(text) 
-    {
-        // ? Base calculation on average character width
-        const averageCharWidth = 10;    // ? Pixels per character
-        const minWidth = 50;            // ? Minimum width in pixels
-        
-        // ? Calculate width based on text length
-        const estimatedWidth = Math.max(
-            minWidth,
-            text.length * averageCharWidth
-        );
-        
-        return estimatedWidth;
-    }
-
     // ? Calculate label and component positions based on labelPosition property
     calculateLabelPosition(position, componentWidth, labelWidth, xOffset) {
         // ? Default to top position if not specified
         position = position || 'top';
         let spacing = LAYOUT.LABEL_HORIZONTAL_GAP;     // ? Spacing between label and component
 
-        // ? Ensure label width is reasonable
-        labelWidth = Math.min(
-            labelWidth,
-            // ? For side positions, don't let label take more than 40% of total width
-            position.startsWith('left-') || position.startsWith('right-') 
-                ? Math.min(160, componentWidth * 0.3)  // ? Cap at 160px or 30% of width
-                : componentWidth
-        );
+        // Fit short labels to their text. Long labels may use half the row;
+        // the remaining half is reserved for the output value.
+        labelWidth = Math.max(0, Math.min(labelWidth, componentWidth * 0.5, componentWidth - 1));
 
         spacing = Math.min(spacing, Math.max(0, componentWidth - labelWidth - 1));
         switch (position) {
@@ -555,8 +538,10 @@ export class ComponentProcessor
     createLabelNode(component, width, xOffset) {
         const isPanel = getComponentMapping(component.type)?.renderer === 'container';
         const style = DevExpressHelpers.getLabelStyle(component.isHeader ? 'header' : isPanel ? 'sectionHeader' : 'default');
+        const side = /^(left|right)-/.test(component.labelPosition || '');
+        const preferredWidth = side ? (this.textMeasurer.measureWidth?.(component.label || '', style) ?? width * 0.5) : width;
         const position = this.calculateLabelPosition(component.isHeader ? 'top' : component.labelPosition,
-            width, this.estimateLabelWidth(component.label || ''), xOffset);
+            width, preferredWidth, xOffset);
         const minimum = component.isHeader ? 50 : LAYOUT.LABEL_HEIGHT;
         const height = this.textMeasurer.measure(component.label || '', position.width, style, minimum, false);
         const node = this.xmlProcessor.createItemNode(undefined, 'XRLabel', {

@@ -106,8 +106,16 @@ export class ReportTextMeasurer {
         this.onUnavailable = onUnavailable;
         this.cache = new Map();
     }
-    measure(text, width, attributes, minimum, markup = false) {
-        const key = JSON.stringify([text, width, attributes.Font, attributes.Padding, attributes.Borders, minimum, markup]);
+    measureWidth(text, attributes) {
+        // Font-based fallback is used only when browser geometry is unavailable.
+        const points = Number(/,\s*([\d.]+)pt/i.exec(attributes.Font || '')?.[1]) || 5;
+        const padding = (attributes.Padding || '0,0,0,0,100').split(',').map(Number);
+        const fallback = Math.ceil(String(text).length * points * 100 / 72 * 0.6 +
+            ((padding[0] || 0) + (padding[1] || 0)) * 100 / (padding[4] || 100) + 1);
+        return this.measure(text, 0, attributes, fallback, false, 'width');
+    }
+    measure(text, width, attributes, minimum, markup = false, dimension = 'height') {
+        const key = JSON.stringify([dimension, text, width, attributes.Font, attributes.Padding, attributes.Borders, minimum, markup]);
         if (this.cache.has(key)) return this.cache.get(key);
         const doc = globalThis.document;
         this.element ||= doc?.createElement('div');
@@ -128,21 +136,26 @@ export class ReportTextMeasurer {
             paddingLeft: (padding[0] || 0) * factor + 'px', paddingRight: (padding[1] || 0) * factor + 'px',
             paddingTop: (padding[2] || 0) * factor + 'px', paddingBottom: (padding[3] || 0) * factor + 'px'
         });
+        if (dimension === 'width') {
+            element.style.width = 'max-content';
+            element.style.whiteSpace = 'pre';
+        }
         const sides = (attributes.Borders || '').toLowerCase();
         for (const side of ['Top', 'Bottom', 'Left', 'Right']) if (sides === 'all' || sides.includes(side.toLowerCase())) element.style['border' + side] = '1px solid transparent';
         element.replaceChildren();
         if (markup) appendReportMarkup(element, text, doc);
         else element.textContent = String(text || '');
         if (!element.isConnected) doc.body.appendChild(element);
-        const pixels = element.getBoundingClientRect().height;
-        const height = Math.max(minimum, Math.ceil(pixels / 0.96 + 1));
-        if (!pixels && text) {
+        const pixels = element.getBoundingClientRect()[dimension];
+        const size = Math.ceil(pixels / 0.96 + 1);
+        const result = dimension === 'width' ? size : Math.max(minimum, size);
+        if ((!pixels && text) || !Number.isFinite(pixels)) {
             if (!this.warned) { this.warned = true; this.onUnavailable(); }
             return minimum;
         }
         element.replaceChildren();
-        this.cache.set(key, height);
-        return height;
+        this.cache.set(key, result);
+        return result;
     }
     dispose() { this.element?.remove(); this.cache.clear(); }
 }

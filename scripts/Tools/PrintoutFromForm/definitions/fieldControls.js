@@ -6,7 +6,6 @@ export const FIELD_CONTROLS = {
     textfield: {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.75,
         attributes: {
             TextAlignment: 'MiddleLeft',
             Borders: 'Bottom',
@@ -17,7 +16,6 @@ export const FIELD_CONTROLS = {
     textarea: {
         controlType: 'XRLabel',
         get defaultHeight() { return (LAYOUT.INPUT_HEIGHT) * 2; },
-        widthMultiplier: 0.75,
         attributes: {
             TextAlignment: 'BottomLeft',
             Multiline: 'true',
@@ -29,7 +27,6 @@ export const FIELD_CONTROLS = {
     number: {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.25,
         attributes: {
             TextAlignment: 'MiddleLeft',
             Borders: 'Bottom',
@@ -40,7 +37,6 @@ export const FIELD_CONTROLS = {
     checkbox: {
         controlType: 'XRCheckBox',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 1.0,
         attributes: {
             Padding: '2,2,0,0,100',
             GlyphOptions: {
@@ -52,7 +48,6 @@ export const FIELD_CONTROLS = {
     select: {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.75,
         attributes: {
             TextAlignment: 'MiddleLeft',
             Borders: 'Bottom',
@@ -77,7 +72,6 @@ export const FIELD_CONTROLS = {
         child: {
             controlType: 'XRCheckBox',
             get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-            widthMultiplier: 1.0,
             requiresLabel: false,
             attributes: {
                 Padding: '2,2,0,0,100',
@@ -125,7 +119,6 @@ export const FIELD_CONTROLS = {
     {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.75,
         attributes: 
         {
             TextAlignment: 'MiddleLeft',
@@ -138,7 +131,6 @@ export const FIELD_CONTROLS = {
     {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.75,
         attributes: 
         {
             TextAlignment: 'MiddleLeft',
@@ -151,7 +143,6 @@ export const FIELD_CONTROLS = {
     {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.75,
         attributes: 
         {
             TextAlignment: 'MiddleLeft',
@@ -164,7 +155,6 @@ export const FIELD_CONTROLS = {
     {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.75,
         attributes: 
         {
             TextAlignment: 'MiddleLeft',
@@ -178,7 +168,6 @@ export const FIELD_CONTROLS = {
     {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.5,
         attributes: 
         {
             TextAlignment: 'MiddleLeft',
@@ -191,7 +180,6 @@ export const FIELD_CONTROLS = {
     {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.5,
         attributes: 
         {
             TextAlignment: 'MiddleLeft',
@@ -204,7 +192,6 @@ export const FIELD_CONTROLS = {
     {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.5,
         attributes: 
         {
             TextAlignment: 'MiddleLeft',
@@ -217,7 +204,6 @@ export const FIELD_CONTROLS = {
     {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        widthMultiplier: 0.25,
         attributes: 
         {
             TextAlignment: 'MiddleLeft',
@@ -230,7 +216,6 @@ export const FIELD_CONTROLS = {
     {
         controlType: 'XRPictureBox',
         defaultHeight: 100,
-        widthMultiplier: 0.5,
         attributes: 
         {
             Sizing: 'ZoomImage',
@@ -281,6 +266,8 @@ export const FIELD_CONTROLS = {
             controlType: 'XRTable',
             attributes: 
             {
+                CanGrow: 'true',
+                CanShrink: 'false',
                 Borders: 'All',
                 BackColor: 'Gainsboro',
                 Padding: '2,2,0,0,100'
@@ -336,6 +323,8 @@ export const FIELD_CONTROLS = {
             controlType: 'XRTable',
             attributes: 
             {
+                CanGrow: 'true',
+                CanShrink: 'false',
                 Borders: 'All',
                 BackColor: 'Gainsboro',
                 Padding: '2,2,0,0,100'

@@ -16,6 +16,7 @@ import { FIELD_CONTROLS } from '../scripts/Tools/PrintoutFromForm/definitions/fi
 import { DevExpressHelpers } from '../scripts/Tools/PrintoutFromForm/devexpress-definitions.js';
 import { collectGrids, reportProcedureName } from '../scripts/Tools/PrintoutFromForm/gridModel.js';
 import { gridColumns } from '../scripts/Tools/PrintoutFromForm/formSchema.js';
+import { ReportTextMeasurer } from '../scripts/Tools/PrintoutFromForm/textLayout.js';
 
 const field = (key, extra = {}) => ({ type: 'textfield', key, label: key, input: true, ...extra });
 
@@ -343,6 +344,27 @@ test('complete conversion preserves text, produces parseable XML, and round-trip
         if($sources.Count -ne 3) { throw 'Expected one main and two grid sources' }
     `], { input: decoded, encoding: 'utf8', windowsHide: true });
     assert.deepEqual(Utils.validateXmlOutput(decoded), ['SUCCESS: Parsed XML and embedded datasource schemas']);
+
+    // Keep the measurement independent of the DOM shim, and verify that the
+    // complete export carries a tall header through table, row, and band.
+    const originalMeasure = ReportTextMeasurer.prototype.measure;
+    try {
+        ReportTextMeasurer.prototype.measure = () => 90;
+        for (const type of ['formgrid', 'datagrid']) {
+            const tallReport = DevExpressConverter.transformToDevExpress({ title: 'Household', components: [
+                { type, key: 'household', input: true, components: [field('member', {
+                    label: 'Family/Household members (Please list all members in your household) and age for each number'
+                }), field('age')] }
+            ] });
+            const tallXml = Utils.decodeReportTemplate(tallReport[0].ReportTemplate).content;
+            const tags = tallXml.match(/<[^>]+>/g);
+            const table = tags.find(tag => tag.includes('Name="household_headers"'));
+            const band = tags.find(tag => tag.includes('Name="Header_household"'));
+            assert.match(table, /SizeF="[^,]+,90"/);
+            assert.ok(Number(/HeightF="([^"]+)"/.exec(band)[1]) >= 90);
+            assert.ok(tags.some(tag => tag.includes('ControlType="XRTableRow"') && tag.includes('HeightF="90"')));
+        }
+    } finally { ReportTextMeasurer.prototype.measure = originalMeasure; }
 
     globalThis.moment = { tz: () => ({ zoneAbbr: () => 'UTC' }) };
     const sql = Utils.generateSqlQuery(source);

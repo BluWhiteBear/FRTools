@@ -21,6 +21,12 @@ All dimensions use report units (hundredths of an inch).
 visible sibling components, with no trailing gap after the final child. Report
 flow sections similarly receive one separating gap. Label/value spacing uses
 `LABEL_VALUE_GAP` and `LABEL_HORIZONTAL_GAP`, independently of section spacing.
+The default horizontal label gap is 2 report units. Built-in field profiles use
+the complete allocated width; a side label and output share that width. Side
+labels use their measured single-line text width, capped at half the row so
+long labels leave room for values. The output fills the remaining width. Column
+and cell insets still apply once around the pair. Custom profiles may explicitly
+set `widthMultiplier` when a narrower output is intended.
 
 Plain panels, fieldsets, and tab panes default to `CONTAINER_PADDING: 0` so
 nesting a grouping wrapper does not enlarge the layout. Bordered wells use
@@ -45,6 +51,10 @@ their final width using the report font, text padding, and supported markup.
 `LABEL_HEIGHT` and `INPUT_HEIGHT` are minimum heights. Taller text changes the
 child extent, which resizes enclosing layouts and moves following siblings.
 Side labels share a row with the value; the taller control sets the row height.
+Grid headers measure each emitted cell's markup, font, and padding at its share
+of the table width. The tallest cell sets both `XRTableRow.HeightF` and table
+`SizeF`; the enclosing group header band uses that complete table extent.
+Header cells and tables enable growth for native DevExpress font differences.
 
 The upload and settings paths wait for report fonts before conversion. Browser
 measurements use CSS pixels converted to hundredths of an inch, outside preview
