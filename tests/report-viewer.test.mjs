@@ -98,6 +98,10 @@ test('missing or undersized band height does not silently hide its controls', ()
 test('unit-sensitive renderer helpers keep padding DPI and font sizes consistent', () => {
     const viewer = Object.create(ReportViewer.prototype);
     viewer.dpi = 254;
+    const element = { style: { lineHeight: '1.5' } };
+    viewer.applyFont(element, 'Times New Roman, 8pt');
+    assert.equal(element.style.lineHeight, 'normal');
+    assert.equal(element.style.fontSize, 8 * 254 / 72 + 'px');
     assert.deepEqual(viewer.parsePadding('10,20,30,40,100'), { left: 25.4, right: 50.8, top: 76.2, bottom: 101.6 });
     assert.equal(viewer.prettyPrintXml('<Report Text="A &amp; B  C"/>'), '<Report Text="A &amp; B  C"/>');
     assert.equal(viewer.parseColor('128,255,0,0'), 'rgba(255,0,0,0.5019607843137255)');

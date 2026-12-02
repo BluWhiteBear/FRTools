@@ -2,13 +2,17 @@
 <meta charset="utf-8">
 <title>Report viewer browser regression tests</title>
 <link rel="stylesheet" href="../styles/reportViewer.css">
+<style>body { line-height: 1.5; }</style>
 <div id="fixture"><div id="host"><div id="preview"></div></div></div>
 <div id="propertyInspector"></div><pre id="xmlViewer"></pre><span id="zoomLevel"></span>
 <pre id="results">RUNNING</pre>
+<button id="showBoundaries" type="button" aria-pressed="false">Show Boundaries</button>
 <script type="module">
 import { ReportViewer } from '../scripts/Tools/ReportViewer/tool_reportViewer.js';
 import { parseReportXml, analyzeReport } from '../scripts/Tools/ReportViewer/reportModel.js';
 import { analyzeDataSources } from '../scripts/Tools/ReportViewer/reportDataValidation.js';
+import { ReportTextMeasurer, waitForReportFonts } from '../scripts/Tools/PrintoutFromForm/textLayout.js';
+import { consentMarkup } from './fixtures/consentText.mjs';
 const results = [];
 function assert(value, message) { if (!value) throw new Error(message); }
 function run(name, fn) { try { fn(); results.push({ name, pass: true }); } catch (error) { results.push({ name, pass: false, error: error.message }); } }
@@ -87,6 +91,39 @@ run('unsupported controls and overlap are visible diagnostics', () => {
     assert(viewer.diagnostics.some(item => item.code === 'UNSUPPORTED_CONTROL'), 'Unsupported control silently ignored');
     assert(viewer.diagnostics.some(item => item.code === 'OVERLAP'), 'Overlap missed');
     assert(document.querySelector('.unsupported-control'), 'Placeholder missing');
+});
+await waitForReportFonts(['Times New Roman, 8pt', 'Times New Roman, 8pt, style=Bold', 'Times New Roman, 8pt, style=Italic']);
+run('reported consent paragraph fits its measured bounds under website line spacing', () => {
+    const measurer = new ReportTextMeasurer(undefined, { snapGridSize: 10 });
+    try {
+        const height = measurer.measure(consentMarkup, 750, { Font: 'Times New Roman, 8pt', Padding: '2,2,0,0,100' }, 35, true);
+        const escaped = consentMarkup.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+        const control = label(escaped, 'Font="Times New Roman, 8pt" Padding="2,2,0,0,100" AllowMarkupText="true" WordWrap="true" Multiline="true" TextAlignment="TopLeft"')
+            .replace('SizeF="100,25"', 'SizeF="750,' + height + '"');
+        assert(viewer.renderReport(report(control)), 'Consent report failed to render');
+        const element = viewer.container.querySelector('.component-label');
+        assert(element.style.lineHeight === 'normal', 'Website line spacing leaked into the report');
+        assert(element.scrollHeight <= element.clientHeight + 1, 'Consent paragraph overflows its measured height');
+        assert(height % 10 === 0, 'Measured height was not rounded upward to grid steps');
+    } finally { measurer.dispose(); }
+});
+run('boundary toggle draws a grid at report spacing and scales with zoom', () => {
+    assert(viewer.renderReport(report(label('grid'), 'SnapGridSize="25"')), 'Render failed');
+    const toggle = document.getElementById('showBoundaries');
+    if (viewer.showBoundaries) toggle.click();
+    const band = viewer.container.querySelector('.report-band');
+    assert(getComputedStyle(band).backgroundImage === 'none', 'Grid is visible with boundaries disabled');
+    toggle.click();
+    assert(viewer.container.classList.contains('show-boundaries'), 'Boundaries did not enable');
+    assert(getComputedStyle(band).backgroundImage.includes('linear-gradient'), 'Background grid is missing');
+    assert(getComputedStyle(band).backgroundSize.startsWith('25px 25px'), 'Grid spacing differs from SnapGridSize');
+    const page = viewer.container.querySelector('.report-page');
+    assert(page.style.getPropertyValue('--report-grid-origin-x') === '50px', 'Grid origin ignores the printable margin');
+    viewer.setZoom(2);
+    assert(page.style.transform === 'scale(1.92)', 'Grid does not share the report zoom');
+    viewer.setZoom(1);
+    toggle.click();
+    assert(getComputedStyle(band).backgroundImage === 'none', 'Grid remained visible after disabling boundaries');
 });
 run('safe DTD rejection', () => {
     let rejected = false;

@@ -4,6 +4,7 @@ import { htmlToReportMarkup, ReportTextMeasurer, waitForReportFonts } from '../s
 import { ComponentProcessor } from '../scripts/Tools/PrintoutFromForm/componentProcessor.js';
 import { XMLProcessor } from '../scripts/Tools/PrintoutFromForm/xmlProcessor.js';
 import { LAYOUT } from '../scripts/Tools/PrintoutFromForm/layoutConfig.js';
+import { consentMarkup } from './fixtures/consentText.mjs';
 
 globalThis.window = { LAYOUT };
 const field = (key, extra = {}) => ({ type: 'textfield', key, label: key, input: true, ...extra });
@@ -86,13 +87,13 @@ test('checkboxes and radio options explicitly override parent top alignment', ()
     ], 300);
     const check = nodes.find(node => node.attributes.Name === 'check');
     const radio = nodes.find(node => node.attributes.Name === 'radioPanel_choice');
-    assert.equal(check.attributes.TextAlignment, 'MiddleLeft');
-    for (const option of controls(radio)) assert.equal(option.attributes.TextAlignment, 'MiddleLeft');
+    assert.equal(check.attributes.TextAlignment, 'BottomLeft');
+    for (const option of controls(radio)) assert.equal(option.attributes.TextAlignment, 'BottomLeft');
     const xml = new XMLProcessor();
     const output = xml.generateXML(xml.buildNode('Controls', {}, nodes));
     const checkTags = output.match(/<Item\d+\b[^>]*ControlType="XRCheckBox"[^>]*>/g);
     assert.equal(checkTags.length, 3);
-    for (const tag of checkTags) assert.match(tag, /TextAlignment="MiddleLeft"/);
+    for (const tag of checkTags) assert.match(tag, /TextAlignment="BottomLeft"/);
 });
 
 const cellLayout = (type, groups) => type === 'table'
@@ -178,6 +179,55 @@ test('sole radio groups fill the cell without distorting glyphs or their option 
             assert.equal(y(options[0]), (90 - 2 * LAYOUT.INPUT_HEIGHT) / 2);
             assert.equal(y(options[1]) - y(options[0]), LAYOUT.INPUT_HEIGHT);
         }
+    }
+});
+
+test('inline radio captions determine option width and excess options wrap without overlap', () => {
+    const p = processor();
+    p.textMeasurer.measureWidth = text => text.length * 5 + 4;
+    const radio = width => p.processComponents([field('radio', { type: 'radio', hideLabel: true, inline: true, values: [
+        { label: 'A', value: 'a' }, { label: 'B', value: 'b' }, { label: 'A longer option', value: 'long' }
+    ] })], width)[0];
+    const wide = controls(radio(500));
+    const w = node => Number(node.attributes.SizeF.split(',')[0]);
+    const x = node => Number(node.attributes.LocationFloat.split(',')[0]);
+    assert.ok(w(wide[0]) < 40);
+    assert.ok(w(wide[2]) > w(wide[0]));
+    assert.equal(x(wide[1]) - x(wide[0]) - w(wide[0]), LAYOUT.RADIO_OPTION_GAP);
+    assert.ok(x(wide[2]) + w(wide[2]) < 200);
+    const narrow = radio(100), options = controls(narrow);
+    assert.ok(y(options[2]) > y(options[1]));
+    assert.equal(height(narrow), 2 * LAYOUT.INPUT_HEIGHT + LAYOUT.VERTICAL_SPACING);
+    for (const option of options) assert.ok(x(option) + w(option) <= 100);
+});
+
+test('wrapped inline radio rows retain their positions when their cell expands', () => {
+    const p = processor();
+    p.textMeasurer.measureWidth = () => 80;
+    const [root] = p.processComponents([cellLayout('table', [
+        [field('tall', { label: 'Wrap label' })],
+        [field('choice', { type: 'radio', hideLabel: true, inline: true, values: [
+            { label: 'A', value: 'a' }, { label: 'B', value: 'b' }
+        ] })]
+    ])], 200);
+    const [panel] = controls(rowCells(root)[1]);
+    const [first, second] = controls(panel);
+    assert.equal(height(panel), height(root));
+    assert.equal(height(first), LAYOUT.INPUT_HEIGHT);
+    assert.equal(height(second), LAYOUT.INPUT_HEIGHT);
+    assert.ok(y(second) >= y(first) + height(first) + LAYOUT.VERTICAL_SPACING);
+    assert.ok(y(second) + height(second) <= height(panel));
+});
+
+test('field labels and outputs are bottom aligned, including grid cells', () => {
+    const p = processor();
+    const [label, value] = p.processComponents([field('name')], 300);
+    assert.equal(label.attributes.TextAlignment, 'BottomLeft');
+    assert.equal(value.attributes.TextAlignment, 'BottomLeft');
+    const [grid] = p.processComponents([{ type: 'datagrid', key: 'grid', components: [field('name')] }], 300);
+    for (const table of [...grid.headerContent, ...grid.dataContent]) {
+        const cells = table.children[0].children[0].children[0].children;
+        assert.ok(cells.every(cell => cell.attributes.TextAlignment === 'BottomLeft'));
     }
 });
 
@@ -310,10 +360,11 @@ test('measurement isolates CSS, converts units/padding and invalidates cached fo
     try {
         const measurer = new ReportTextMeasurer();
         const attrs = { Font: 'Arial, 12pt, style=Bold, Italic', Padding: '10,10,4,4,200' };
-        assert.equal(measurer.measure('<b>text</b>', 200, attrs, 30, true), 85);
+        assert.equal(measurer.measure('<b>text</b>', 200, attrs, 30, true), 81);
         const element = made[0];
-        assert.equal(element.style.width, '192px');
-        assert.equal(element.style.paddingLeft, '4.8px');
+        assert.equal(element.style.width, '200px');
+        assert.equal(element.style.paddingLeft, '5px');
+        assert.equal(element.style.fontSize, 12 * 100 / 72 + 'px');
         assert.equal(element.style.fontWeight, 'bold');
         assert.equal(element.style.fontStyle, 'italic');
         assert.ok(element.style.cssText.includes('all:initial'));
@@ -321,11 +372,16 @@ test('measurement isolates CSS, converts units/padding and invalidates cached fo
         assert.equal(measurements, 1);
         measurer.measure('<b>text</b>', 200, { ...attrs, Font: 'Arial, 14pt' }, 30, true);
         assert.equal(measurements, 2);
-        assert.equal(measurer.measureWidth('Member ID', attrs), 101);
+        assert.equal(measurer.measureWidth('Member ID', attrs), 97);
         assert.equal(element.style.width, 'max-content');
         assert.equal(element.style.whiteSpace, 'pre');
-        assert.equal(measurer.measureWidth('Member ID', attrs), 101);
+        assert.equal(measurer.measureWidth('Member ID', attrs), 97);
         assert.equal(measurements, 3);
+        const snapped = new ReportTextMeasurer(undefined, { snapGridSize: 10 });
+        assert.equal(snapped.measure('<size=24>text</size>', 177, attrs, 30, true), 90);
+        assert.equal(snapped.element.style.width, '180px');
+        assert.equal(made.find(node => node.style.fontSize === 24 * 100 / 72 + 'px')?.tag, 'span');
+        snapped.dispose();
         measurer.dispose();
         assert.equal(element.isConnected, false);
     } finally { globalThis.document = original; }
@@ -335,4 +391,29 @@ test('font readiness requests the actual report fonts, with no duplicate waits',
     const fonts = [];
     await waitForReportFonts(['Arial, 12pt, style=Bold', 'Arial, 12pt, style=Bold'], { fonts: { load: async font => fonts.push(font) } });
     assert.deepEqual(fonts, ['bold 12pt "Arial"']);
+});
+
+test('consent HTML reserves its complete measured height before grid layout and moves following fields', () => {
+    const originalDocument = globalThis.document, originalFont = LAYOUT.FONT_FIELDOUTPUT;
+    globalThis.document = {
+        createTextNode: text => ({ textContent: text }),
+        createElement: () => ({ style: {}, children: [], appendChild(node) { this.children.push(node); },
+            replaceChildren() { this.children = []; }, getBoundingClientRect() { return { height: 63 }; }, remove() {} }),
+        body: { appendChild(element) { element.isConnected = true; } }
+    };
+    LAYOUT.FONT_FIELDOUTPUT = 'Times New Roman, 8pt';
+    const p = new ComponentProcessor(new XMLProcessor(), [], null, { snapGridSize: 10 });
+    try {
+        const [html, following] = p.processComponents([
+            { type: 'content', key: 'html1', html: consentMarkup }, field('following', { hideLabel: true })
+        ], 750);
+        // Independent geometry above represents a measured block between grid
+        // steps. Reserve 70 before positioning; nearest-grid 60 would clip it.
+        assert.equal(height(html), 70);
+        assert.equal(y(following), 70 + LAYOUT.VERTICAL_SPACING);
+        assert.equal(html.attributes.Text, consentMarkup);
+        assert.equal(html.attributes.Font, 'Times New Roman, 8pt');
+        assert.equal(p.textMeasurer.element.style.width, '750px');
+        assert.equal(p.textMeasurer.element.style.fontSize, 8 * 100 / 72 + 'px');
+    } finally { p.dispose(); globalThis.document = originalDocument; LAYOUT.FONT_FIELDOUTPUT = originalFont; }
 });

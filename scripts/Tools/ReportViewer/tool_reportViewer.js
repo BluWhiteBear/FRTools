@@ -233,6 +233,9 @@ export class ReportViewer {
                 frame.className = 'report-page-frame';
                 const page = document.createElement('div');
                 page.className = 'report-page';
+                const gridSize = Number(model.root.attrs.SnapGridSize);
+                page.style.setProperty('--report-grid-size', (Number.isFinite(gridSize) && gridSize > 0 ? gridSize : 10) + 'px');
+                page.style.setProperty('--report-grid-origin-x', model.geometry.margins[0] + 'px');
                 page.dataset.pageNumber = pageIndex + 1;
                 page.style.width = model.geometry.width + 'px';
                 page.style.height = model.geometry.height + 'px';
@@ -481,6 +484,9 @@ export class ReportViewer {
         element.style.fontSize = `${font.size * (this.dpi || 100) / 72}px`;
         element.style.fontWeight = font.bold ? 'bold' : 'normal';
         element.style.fontStyle = font.italic ? 'italic' : 'normal';
+        // Website frameworks commonly set body line-height: 1.5. Report text
+        // uses font metrics, just like the converter's isolated measurement.
+        element.style.lineHeight = 'normal';
 
         const decorations = [];
         if (font.underline) decorations.push('underline');
@@ -635,8 +641,11 @@ export class ReportViewer {
         if (text) {
             const label = document.createElement('span');
             label.style.overflow = 'hidden';
-            label.style.textOverflow = 'ellipsis';
-            label.style.whiteSpace = 'nowrap';
+            const wrap = this.effectiveAttribute(xmlData, 'WordWrap') !== 'false';
+            label.style.textOverflow = wrap ? 'clip' : 'ellipsis';
+            label.style.whiteSpace = wrap ? 'pre-wrap' : 'nowrap';
+            label.style.overflowWrap = 'break-word';
+            label.style.minWidth = '0';
             label.textContent = text;
             element.appendChild(label);
         }

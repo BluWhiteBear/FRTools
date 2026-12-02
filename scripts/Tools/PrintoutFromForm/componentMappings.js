@@ -123,7 +123,8 @@ export const COMPONENT_MAPPINGS = {
         dataType: "String",
         dataField: true,
         requiresLabel: true,
-        expression: key => `[${key}]`
+        derivedValue: { suffix: 'Sig', stripPrefix: 22 },
+        expression: key => `[${reportFieldName('signature', key)}]`
     },
     htmlelement: {
         profile: "htmlelement",
@@ -254,4 +255,8 @@ export function isRepeatingComponent(type) {
 }
 export function bindingProperty(controlType) {
     return { XRCheckBox: 'CheckBoxState', XRPictureBox: 'ImageSource' }[controlType] || 'Text';
+}
+
+export function reportFieldName(type, key) {
+    return key + (getComponentMapping(type)?.derivedValue?.suffix || '');
 }

@@ -85,7 +85,7 @@ export const DevExpressHelpers = {
             default:
                 return {
                     Font: LAYOUT.FONT_FIELDLABEL,
-                    TextAlignment: 'MiddleLeft',
+                    TextAlignment: 'BottomLeft',
                     Padding: '2,0,0,0,100',
                     Borders: 'None'
                 };

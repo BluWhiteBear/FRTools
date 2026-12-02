@@ -79,7 +79,7 @@ export function appendReportMarkup(parent, markup, doc) {
             const tag = open[1].toLowerCase();
             const element = doc.createElement(['size', 'color'].includes(tag) ? 'span' : tag);
             element.style.all = 'revert';
-            if (tag === 'size' && Number(open[2]) > 0) element.style.fontSize = Number(open[2]) + 'pt';
+            if (tag === 'size' && Number(open[2]) > 0) element.style.fontSize = Number(open[2]) * 100 / 72 + 'px';
             if (tag === 'color' && colorValue(open[2] || '')) {
                 const color = open[2];
                 element.style.color = /^\d+,/.test(color) ? 'rgb(' + color + ')' : color;
@@ -102,9 +102,10 @@ export async function waitForReportFonts(fonts, doc = globalThis.document) {
 }
 
 export class ReportTextMeasurer {
-    constructor(onUnavailable = () => {}) {
+    constructor(onUnavailable = () => {}, { snapGridSize = 0 } = {}) {
         this.onUnavailable = onUnavailable;
         this.cache = new Map();
+        this.snapGridSize = Number.isFinite(snapGridSize) && snapGridSize > 0 ? snapGridSize : 0;
     }
     measureWidth(text, attributes) {
         // Font-based fallback is used only when browser geometry is unavailable.
@@ -115,6 +116,9 @@ export class ReportTextMeasurer {
         return this.measure(text, 0, attributes, fallback, false, 'width');
     }
     measure(text, width, attributes, minimum, markup = false, dimension = 'height') {
+        // Match final serialized width before wrapping. Reserve complete grid
+        // steps before layout so later snapping cannot shrink measured text.
+        if (dimension === 'height' && this.snapGridSize) width = Math.max(this.snapGridSize, Math.round(width / this.snapGridSize) * this.snapGridSize);
         const key = JSON.stringify([dimension, text, width, attributes.Font, attributes.Padding, attributes.Borders, minimum, markup]);
         if (this.cache.has(key)) return this.cache.get(key);
         const doc = globalThis.document;
@@ -126,11 +130,13 @@ export class ReportTextMeasurer {
         }
         const font = /^\s*(.+?),\s*([\d.]+)pt(.*)$/i.exec(attributes.Font || 'Times New Roman, 5pt');
         const padding = (attributes.Padding || '0,0,0,0,100').split(',').map(Number);
-        const factor = 96 / (padding[4] || 100);
+        // The viewer lays out in 100 report units/inch, then scales the entire
+        // page to CSS pixels. Measure at that same scale to match font rounding.
+        const factor = 100 / (padding[4] || 100);
         element.style.cssText = 'all:initial;position:fixed;left:-100000px;top:0;visibility:hidden;display:block;box-sizing:border-box;height:auto;min-height:0;margin:0;border:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;line-height:normal;';
         Object.assign(element.style, {
-            width: Math.max(1, width) * 0.96 + 'px',
-            fontFamily: font?.[1] || 'Times New Roman', fontSize: (Number(font?.[2]) || 5) + 'pt',
+            width: Math.max(1, width) + 'px',
+            fontFamily: font?.[1] || 'Times New Roman', fontSize: (Number(font?.[2]) || 5) * 100 / 72 + 'px',
             fontWeight: /bold/i.test(font?.[3] || '') ? 'bold' : 'normal',
             fontStyle: /italic/i.test(font?.[3] || '') ? 'italic' : 'normal',
             paddingLeft: (padding[0] || 0) * factor + 'px', paddingRight: (padding[1] || 0) * factor + 'px',
@@ -141,14 +147,15 @@ export class ReportTextMeasurer {
             element.style.whiteSpace = 'pre';
         }
         const sides = (attributes.Borders || '').toLowerCase();
-        for (const side of ['Top', 'Bottom', 'Left', 'Right']) if (sides === 'all' || sides.includes(side.toLowerCase())) element.style['border' + side] = '1px solid transparent';
+        for (const side of ['Top', 'Bottom', 'Left', 'Right']) if (sides === 'all' || sides.includes(side.toLowerCase())) element.style['border' + side] = (100 / 96) + 'px solid transparent';
         element.replaceChildren();
         if (markup) appendReportMarkup(element, text, doc);
         else element.textContent = String(text || '');
         if (!element.isConnected) doc.body.appendChild(element);
         const pixels = element.getBoundingClientRect()[dimension];
-        const size = Math.ceil(pixels / 0.96 + 1);
-        const result = dimension === 'width' ? size : Math.max(minimum, size);
+        const size = Math.ceil(pixels + 1);
+        let result = dimension === 'width' ? size : Math.max(minimum, size);
+        if (dimension === 'height' && this.snapGridSize) result = Math.ceil(result / this.snapGridSize) * this.snapGridSize;
         if ((!pixels && text) || !Number.isFinite(pixels)) {
             if (!this.warned) { this.warned = true; this.onUnavailable(); }
             return minimum;

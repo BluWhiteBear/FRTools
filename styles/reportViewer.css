@@ -501,3 +501,17 @@
 .report-validation-error { outline: 2px solid #d32235; outline-offset: -2px; }
 .report-validation-warning { outline: 1px dashed #b97700; outline-offset: -1px; }
 .report-page .unsupported-control { border: 1px dashed #a56b00; background: #fff5da; color: #704500; white-space: normal; }
+
+/* Band coordinates are control coordinates. Restart the snap grid at each band
+   origin and let the page transform scale it with report units and zoom. */
+.show-boundaries .report-page .report-band {
+    background-image:
+        linear-gradient(to right, rgba(30, 55, 80, 0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 55, 80, 0.22) 1px, transparent 1px),
+        repeating-linear-gradient(45deg, rgba(var(--band-color, 96, 191, 255), 0.1) 0 10px, rgba(var(--band-color, 96, 191, 255), 0.2) 10px 20px);
+    background-size: var(--report-grid-size, 10px) var(--report-grid-size, 10px), var(--report-grid-size, 10px) var(--report-grid-size, 10px), auto;
+    background-position: var(--report-grid-origin-x, 0px) 0, var(--report-grid-origin-x, 0px) 0, 0 0;
+}
+@media print {
+    .show-boundaries .report-page .report-band { background-image: none !important; }
+}

@@ -1,4 +1,4 @@
-import { COMPONENT_MAPPINGS, getComponentMapping, isRepeatingComponent } from './componentMappings.js';
+import { COMPONENT_MAPPINGS, getComponentMapping, isRepeatingComponent, reportFieldName } from './componentMappings.js';
 
 // Form.io stores children in components, columns, and table rows. Keep traversal
 // in one place so layout fields are not omitted from the datasource schema.
@@ -26,14 +26,26 @@ export function gridColumns(component) {
 
 export function collectLeafInputFields(components, excludeGrids = true) {
     const fields = new Map();
+    const derived = new Map();
     function visit(component) {
         if (!component || (excludeGrids && (GRID_TYPES.has(component.type) || component.IsFormGrid))) return;
         childComponents(component).forEach(visit);
         if (!component.key || component.input !== true || getComponentMapping(component.type)?.dataField === false) return;
-        const type = getComponentMapping(component.type)?.dataType || 'String';
+        const mapping = getComponentMapping(component.type);
+        const type = mapping?.dataType || 'String';
         if (!fields.has(component.key)) fields.set(component.key, { name: component.key, type });
+        if (mapping?.derivedValue) derived.set(component.key, {
+            name: reportFieldName(component.type, component.key), type,
+            sourceField: component.key, stripPrefix: mapping.derivedValue.stripPrefix
+        });
     }
     (components || []).forEach(visit);
+    const names = new Set([...fields.keys()].map(name => name.toLowerCase()));
+    for (const field of derived.values()) {
+        if (names.has(field.name.toLowerCase())) throw new Error(`Derived report field '${field.name}' conflicts with an existing field. Rename the conflicting field.`);
+        fields.set(field.name, field);
+        names.add(field.name.toLowerCase());
+    }
     return [...fields.values()];
 }
 

@@ -1,7 +1,15 @@
-import { reportProcedureName } from './gridModel.js';
+import { reportProcedureName, quoteSqlIdentifier } from './gridModel.js';
 import { collectLeafInputFields } from './formSchema.js';
 
 const escapeXml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[char]));
+
+// Keep SQL projections and embedded datasource fields driven by the same policy.
+export function derivedSqlColumns(components, alias) {
+    return collectLeafInputFields(components, true).filter(field => field.sourceField).map(field => {
+        const source = alias + '.' + quoteSqlIdentifier(field.sourceField);
+        return `\n    ,SUBSTRING(${source}, ${field.stripPrefix + 1}, LEN(${source})) AS ${quoteSqlIdentifier(field.name)}`;
+    }).join('');
+}
 
 //#region ComponentStorage Helpers
 

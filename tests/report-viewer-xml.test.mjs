@@ -47,7 +47,7 @@ test('renderReport builds a page and inspectable bands without undefined XML ref
     // The native XML parser feeds the actual renderReport/createBandElement path.
     // This minimal output surface tests orchestration, not browser paint metrics.
     function element() {
-        return { children: [], style: {}, dataset: {}, classList: { add() {} },
+        return { children: [], style: { setProperty(name, value) { this[name] = value; } }, dataset: {}, classList: { add() {} },
             addEventListener() {},
             appendChild(child) { child.parentElement = this; this.children.push(child); },
             replaceChildren() { this.children = []; },
@@ -65,7 +65,7 @@ test('renderReport builds a page and inspectable bands without undefined XML ref
     viewer.updateInspector = () => {};
     viewer.reportFailure = error => { viewer.failure = error; };
     try {
-        const xml = '<XtraReportsLayoutSerializer PageWidth="850" PageHeight="1100" Margins="50,50,50,50"><Bands><Item1 ControlType="DetailBand" Name="Detail" HeightF="50"><Controls/></Item1></Bands></XtraReportsLayoutSerializer>';
+        const xml = '<XtraReportsLayoutSerializer SnapGridSize="12.5" PageWidth="850" PageHeight="1100" Margins="50,50,50,50"><Bands><Item1 ControlType="DetailBand" Name="Detail" HeightF="50"><Controls/></Item1></Bands></XtraReportsLayoutSerializer>';
         assert.equal(viewer.renderReport(xml), true, viewer.failure?.message);
         const page = viewer.container.children[0].children[0];
         const band = page.children[0];
@@ -75,6 +75,14 @@ test('renderReport builds a page and inspectable bands without undefined XML ref
         assert.ok(band.dataset.xml.includes('ControlType="DetailBand"'));
         assert.equal(band.style.height, '50px');
         assert.equal(page.style.transform, 'scale(0.96)');
+        assert.equal(page.style['--report-grid-size'], '12.5px');
+        assert.equal(page.style['--report-grid-origin-x'], '50px');
+        assert.equal(viewer.renderReport(xml.replace('SnapGridSize="12.5"', 'SnapGridSize="0"')), true);
+        assert.equal(viewer.container.children[0].children[0].style['--report-grid-size'], '10px');
+        assert.equal(viewer.renderReport(xml.replace('SnapGridSize="12.5"', 'ReportUnit="TenthsOfAMillimeter" SnapGridSize="25.4"')), true);
+        const metricPage = viewer.container.children[0].children[0];
+        assert.equal(metricPage.style['--report-grid-size'], '25.4px');
+        assert.equal(metricPage.style.transform, 'scale(' + 96 / 254 + ')');
     } finally {
         globalThis.document = originalDocument;
         globalThis.DOMParser = originalParser;

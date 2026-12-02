@@ -38,6 +38,25 @@ keep their own layout rules. Checkbox glyph sizes and picture sizing modes are
 unchanged; only their control frames expand. Inline radio options fill the
 expanded frame; vertical option lists stay together and are centered inside it.
 
+Field labels, outputs, and checkbox captions use `BottomLeft` alignment. Inline
+radio options use measured caption widths plus glyph width and text padding,
+separated by `RADIO_OPTION_GAP` (8 report units). `CHECKBOX_TEXT_GAP` reserves 5
+units between glyph and caption. Options that cannot fit wrap into another row;
+their panel and enclosing layouts grow to accommodate the additional rows.
+
+## Signature data
+
+The signature mapping defines a derived value with suffix `Sig` and a 22-character
+prefix removal. A signature with key `approval` retains its original datasource
+column and adds `approvalSig`. SQL projects
+`SUBSTRING(main.[approval], 23, LEN(main.[approval])) AS [approvalSig]`; the embedded
+datasource schema exposes the derived string and the picture's `ImageSource`
+expression uses `[approvalSig]`. Grid procedures apply the same policy in their
+own datasource scope, including the dialog alias for linked FormGrids. Colliding
+field names produce a conversion error. Empty and null values do not require a
+negative substring length. This deliberately strips the fixed prefix provided
+by the application; it does not infer other data-URL prefix lengths.
+
 Plain panels, fieldsets, and tab panes default to `CONTAINER_PADDING: 0` so
 nesting a grouping wrapper does not enlarge the layout. Bordered wells use
 `WELL_PADDING: 8`; each deliberately nested well has its own visible inset.
@@ -67,8 +86,13 @@ of the table width. The tallest cell sets both `XRTableRow.HeightF` and table
 Header cells and tables enable growth for native DevExpress font differences.
 
 The upload and settings paths wait for report fonts before conversion. Browser
-measurements use CSS pixels converted to hundredths of an inch, outside preview
-containers and isolated from page CSS. Generated text also enables `WordWrap`,
+measurements use the same report-coordinate font scale as the viewer (100 units
+per inch); the viewer converts the whole page to CSS pixels with its page zoom.
+Measurement runs outside preview containers and is isolated from page CSS.
+The viewer explicitly uses normal font line spacing so website line-height
+styles cannot enlarge report paragraphs. With Align to Grid enabled, text is
+measured at its final snapped width and height is rounded upward to complete
+grid steps before placing siblings and sizing parents. Generated text enables `WordWrap`,
 `Multiline`, and `CanGrow`; panels retain `CanShrink: false`. Browser and native
 DevExpress font metrics can differ, so check the generated report in DevExpress.
 

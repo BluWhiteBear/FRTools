@@ -16,6 +16,8 @@ export const LAYOUT = {
     BAND_PADDING: 0,
     LABEL_VALUE_GAP: 0,
     LABEL_HORIZONTAL_GAP: 2,
+    RADIO_OPTION_GAP: 8,
+    CHECKBOX_TEXT_GAP: 5,
     LABEL_HEIGHT: 30,
     INPUT_HEIGHT: 35,
     DEFAULT_FONT: 'Times New Roman, 5pt',

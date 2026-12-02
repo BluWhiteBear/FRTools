@@ -8,7 +8,7 @@ import { ComponentCleaner } from '../scripts/Tools/PrintoutFromForm/componentCle
 import { placeControlGroup } from '../scripts/Tools/PrintoutFromForm/reportLayout.js';
 import { XMLProcessor } from '../scripts/Tools/PrintoutFromForm/xmlProcessor.js';
 import { XMLValidator } from '../scripts/Tools/PrintoutFromForm/xmlValidator.js';
-import { buildComponentStorage } from '../scripts/Tools/PrintoutFromForm/dataSource.js';
+import { buildComponentStorage, derivedSqlColumns } from '../scripts/Tools/PrintoutFromForm/dataSource.js';
 import { ComponentProcessor } from '../scripts/Tools/PrintoutFromForm/componentProcessor.js';
 import { LAYOUT } from '../scripts/Tools/PrintoutFromForm/layoutConfig.js';
 import { COMPONENT_MAPPINGS, getComponentMapping } from '../scripts/Tools/PrintoutFromForm/componentMappings.js';
@@ -379,4 +379,49 @@ test('complete conversion preserves text, produces parseable XML, and round-trip
     const example = DevExpressConverter.transformToDevExpress(fixture);
     assert.ok(example[0].ReportTemplate.length > 0);
     assert.deepEqual(Utils.validateXmlOutput(Utils.decodeReportTemplate(example[0].ReportTemplate).content), ['SUCCESS: Parsed XML and embedded datasource schemas']);
+});
+
+
+test('signature SQL projections, result schemas and picture bindings share the suffixed name', async () => {
+    const signature = key => field(key, { type: 'signature' });
+    const source = { title: 'Signatures', components: [
+        { type: 'panel', components: [signature('approval')] },
+        { type: 'datagrid', key: 'rows', DBName: 'ct_rows', components: [signature('rowApproval')] },
+        { type: 'formgrid', key: 'links', DBName: 'ct_links', dialogFormTable: 'ct_details', components: [signature('linkedApproval')] }
+    ] };
+    const normalized = normalizeFormExport(source);
+    const fields = collectLeafInputFields(source.components);
+    assert.deepEqual(fields.map(item => item.name), ['approval', 'approvalSig']);
+    assert.equal(fields[1].stripPrefix, 22);
+    const storage = buildComponentStorage(normalized, new XMLProcessor(), collectGrids(normalized));
+    for (const [index, key] of ['approval', 'rowApproval', 'linkedApproval'].entries()) {
+        const xml = Buffer.from(storage.children[index].attributes.Base64, 'base64').toString('utf8');
+        assert.ok(xml.includes('Name="' + key + '" Type="String"'));
+        assert.ok(xml.includes('Name="' + key + 'Sig" Type="String"'));
+    }
+    const [label, image] = new ComponentProcessor(new XMLProcessor()).processComponents([signature('approval')], 300);
+    assert.equal(image.attributes.ControlType, 'XRPictureBox');
+    assert.equal(image.children[0].children[0].attributes.PropertyName, 'ImageSource');
+    assert.equal(image.children[0].children[0].attributes.Expression, '[approvalSig]');
+    const { Utils } = await import('../scripts/Tools/PrintoutFromForm/tool_printoutFromForm.js');
+    const oldLookup = document.getElementById, oldMoment = globalThis.moment;
+    document.getElementById = () => null;
+    globalThis.moment = { tz: () => ({ zoneAbbr: () => 'UTC' }) };
+    try {
+        const sql = Utils.generateSqlQuery(source);
+        assert.ok(sql.includes('SUBSTRING(main.[approval], 23, LEN(main.[approval])) AS [approvalSig]'));
+        assert.ok(sql.includes('SUBSTRING(rows.[rowApproval], 23, LEN(rows.[rowApproval])) AS [rowApprovalSig]'));
+        assert.ok(sql.includes('SUBSTRING(dialog.[linkedApproval], 23, LEN(dialog.[linkedApproval])) AS [linkedApprovalSig]'));
+        assert.equal((sql.match(/SUBSTRING/g) || []).length, 3);
+    } finally { document.getElementById = oldLookup; globalThis.moment = oldMoment; }
+});
+
+test('signature aliases reject collisions and escape SQL field names', () => {
+    const signature = key => field(key, { type: 'signature' });
+    assert.throws(() => collectLeafInputFields([signature('approval'), field('approvalSig')]), /conflicts/);
+    assert.throws(() => collectLeafInputFields([signature('approval'), field('APPROVALSIG')]), /conflicts/);
+    const sql = derivedSqlColumns([signature('a]b')], 'main');
+    assert.ok(sql.includes('SUBSTRING(main.[a]]b], 23, LEN(main.[a]]b])) AS [a]]bSig]'));
+    assert.equal(derivedSqlColumns([field('ordinary')], 'main'), '');
+    assert.equal(collectLeafInputFields([signature('same'), signature('same')]).length, 2);
 });

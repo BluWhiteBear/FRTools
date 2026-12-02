@@ -7,7 +7,7 @@ export const FIELD_CONTROLS = {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
         }
@@ -28,7 +28,7 @@ export const FIELD_CONTROLS = {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
         }
@@ -38,7 +38,7 @@ export const FIELD_CONTROLS = {
         controlType: 'XRCheckBox',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Padding: '2,2,0,0,100',
             GlyphOptions: {
                 Size: '13,13'
@@ -50,7 +50,7 @@ export const FIELD_CONTROLS = {
         controlType: 'XRLabel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
         },
@@ -59,14 +59,8 @@ export const FIELD_CONTROLS = {
     radio: {
         controlType: 'XRPanel',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
-        calculateHeight: (options) => {
-            if (options.inline === true) {
-                return LAYOUT.INPUT_HEIGHT;
-            }
-            return (options.values.length * (LAYOUT.INPUT_HEIGHT));
-        },
         attributes: {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Padding: '0,0,0,0,100',
             CanShrink: 'false'
         },
@@ -75,7 +69,7 @@ export const FIELD_CONTROLS = {
             get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
             requiresLabel: false,
             attributes: {
-                TextAlignment: 'MiddleLeft',
+                TextAlignment: 'BottomLeft',
                 Padding: '2,2,0,0,100',
                 GlyphOptions: {
                     Size: '13,13'
@@ -123,7 +117,7 @@ export const FIELD_CONTROLS = {
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: 
         {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
         },
@@ -135,7 +129,7 @@ export const FIELD_CONTROLS = {
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: 
         {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
         },
@@ -147,7 +141,7 @@ export const FIELD_CONTROLS = {
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: 
         {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
         },
@@ -159,7 +153,7 @@ export const FIELD_CONTROLS = {
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: 
         {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Multiline: 'true',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
@@ -172,7 +166,7 @@ export const FIELD_CONTROLS = {
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: 
         {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
         },
@@ -184,7 +178,7 @@ export const FIELD_CONTROLS = {
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: 
         {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
         },
@@ -196,7 +190,7 @@ export const FIELD_CONTROLS = {
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: 
         {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
         },
@@ -208,7 +202,7 @@ export const FIELD_CONTROLS = {
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: 
         {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Borders: 'Bottom',
             Padding: '2,2,0,0,100'
         },
@@ -259,7 +253,7 @@ export const FIELD_CONTROLS = {
         defaultHeight: 50,
         attributes: 
         {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Padding: '2,2,0,0,100'
         },
 
@@ -283,7 +277,7 @@ export const FIELD_CONTROLS = {
             {
                 Padding: '5,5,5,5,100',
                 Borders: 'All',
-                TextAlignment: 'MiddleLeft',
+                TextAlignment: 'BottomLeft',
                 Font: LAYOUT.FONT_FIELDLABEL
             }
         },
@@ -304,7 +298,7 @@ export const FIELD_CONTROLS = {
             {
                 Padding: '5,5,5,5,100',
                 Borders: 'All',
-                TextAlignment: 'MiddleLeft',
+                TextAlignment: 'BottomLeft',
                 Font: LAYOUT.FONT_FIELDOUTPUT
             }
         }
@@ -316,7 +310,7 @@ export const FIELD_CONTROLS = {
         defaultHeight: 50,
         attributes: 
         {
-            TextAlignment: 'MiddleLeft',
+            TextAlignment: 'BottomLeft',
             Padding: '2,2,0,0,100'
         },
 
@@ -340,7 +334,7 @@ export const FIELD_CONTROLS = {
             {
                 Padding: '5,5,5,5,100',
                 Borders: 'All', 
-                TextAlignment: 'MiddleLeft',
+                TextAlignment: 'BottomLeft',
                 Font: LAYOUT.FONT_FIELDLABEL
             }
         },
@@ -361,7 +355,7 @@ export const FIELD_CONTROLS = {
             {
                 Padding: '5,5,5,5,100',
                 Borders: 'All',
-                TextAlignment: 'MiddleLeft',
+                TextAlignment: 'BottomLeft',
                 Font: LAYOUT.FONT_FIELDOUTPUT
             }
         }

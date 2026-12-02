@@ -3,7 +3,7 @@ import { collectGrids, reportProcedureName, quoteSqlIdentifier } from './gridMod
 import { encodeReportTemplate, decodeReportTemplate } from './reportCodec.js';
 import { placeControlGroup } from './reportLayout.js';
 import { normalizeFormExport, childComponents, gridColumns } from './formSchema.js';
-import { buildComponentStorage } from './dataSource.js';
+import { buildComponentStorage, derivedSqlColumns } from './dataSource.js';
 import { ComponentCleaner } from './componentCleaner.js';
 //#region Imports
 import { LAYOUT } from './layoutConfig.js';
@@ -886,7 +886,7 @@ as
   select
     ownCon.first
     ,ownCon.last
-    ,main.*
+    ,main.*${derivedSqlColumns(formioTemplate.components, 'main')}
   from ${fullTableName} main
   join Contact ownCon with(NOLOCK) on ownCon.ContactGUID = main.__ownerobjectguid
   where main.__forminstanceguid = @FormDataGUID
@@ -911,7 +911,7 @@ as
 
   set nocount on;
   select
-    ${safeKey}.*
+    ${safeKey}.*${derivedSqlColumns(grid.components, safeKey)}
   from ${grid.DBName} ${safeKey}
   where ${safeKey}.__forminstanceguid = @FormDataGUID
   and ${safeKey}.__ownerobjectguid = @OwnerObjectGUID
@@ -937,7 +937,7 @@ as
 
   set nocount on;
   select
-    ${grid.dialogFormTable ? 'dialog.*' : `${safeKey}.*`}
+    ${grid.dialogFormTable ? 'dialog.*' : `${safeKey}.*`}${derivedSqlColumns(grid.components, grid.dialogFormTable ? 'dialog' : safeKey)}
   from ${grid.DBName} ${safeKey}
   ${grid.dialogFormTable ? `left join ${grid.dialogFormTable} dialog with(NOLOCK) on dialog.__forminstanceguid = ${safeKey}.[view]` : ''}
   where ${safeKey}.__forminstanceguid = @FormDataGUID
@@ -1648,7 +1648,9 @@ function generateMinimalXmlTemplate()
         ]);
 
         // ? Process form components using the ComponentProcessor
-        const componentProcessor = new ComponentProcessor(processor, DevExpressConverter.state.warnings);
+        const componentProcessor = new ComponentProcessor(processor, DevExpressConverter.state.warnings, null, {
+            snapGridSize: ConversionSettings.alignToGrid ? ConversionSettings.snapGridSize : 0
+        });
         componentProcessor.currentY = LAYOUT.BAND_PADDING; // ! Start Y position for components. This is essentially the space between the top of the Detail Band and the first element
 
         const controls = [];

@@ -17,14 +17,14 @@ from './devexpress-definitions.js';
 
 export class ComponentProcessor
 {
-    constructor(xmlProcessor, warnings = [], textMeasurer = null) {
+    constructor(xmlProcessor, warnings = [], textMeasurer = null, textOptions = {}) {
         this.xmlProcessor = xmlProcessor;
         this.warnings = warnings;
         this.currentY = 0;
         this.textMeasurer = textMeasurer || new ReportTextMeasurer(() => warnings.push({
             type: 'text_measurement_unavailable',
             message: 'Text measurement is unavailable. Estimated label widths and minimum text heights were used; verify wrapping in a browser.'
-        }));
+        }), textOptions);
     }
     dispose() { this.textMeasurer.dispose?.(); }
 
@@ -313,8 +313,9 @@ export class ComponentProcessor
             node.attributes.SizeF = `${width},${height}`;
             if (definition.child && node.attributes.ControlType === 'XRPanel') {
                 const options = node.children.find(child => child.type === 'Controls')?.children || [];
+                const singleRow = options.every(option => Number(option.attributes.LocationFloat.split(',')[1]) === 0);
                 for (const option of options) {
-                    if (component.inline === true) {
+                    if (component.inline === true && singleRow) {
                         option.attributes.SizeF = option.attributes.SizeF.split(',')[0] + ',' + height;
                     } else {
                         const [optionX, optionY] = option.attributes.LocationFloat.split(',').map(Number);
@@ -726,7 +727,7 @@ export class ComponentProcessor
             Name: `radioPanel_${component.key || `field${Date.now()}`}`,
             ...def.attributes,
             Text: !component.hideLabel ? (component.label || '') : '',
-            SizeF: `${width},${def.calculateHeight(component)}`,
+            SizeF: `${width},0`,
             LocationFloat: `${xOffset},${this.currentY}`
         });
 
@@ -739,63 +740,41 @@ export class ComponentProcessor
         this.xmlProcessor.currentItemNum = 0;
 
         const isInline = component.inline === true;
-        
-        // ? Create a checkbox for each radio option
-        let optionY = 0;
-        let optionX = 0;
-        const buttonSpacing = window.LAYOUT.INPUT_HEIGHT;
-        
-        if (component.values && Array.isArray(component.values))
-        {
-            component.values.forEach((option, index) =>
-            {
-                // ? Calculate position based on layout
-                const isInline = component.inline === true;
-                
-                // ? For inline layout, calculate equal widths and spacing
-                const totalWidth = width;
-                const totalOptions = component.values.length;
-                const equalWidth = Math.floor(totalWidth / totalOptions);
-                const spacing = totalOptions > 1 ? (totalWidth - equalWidth * totalOptions) / (totalOptions - 1) : 0;
-                
-                const buttonX = isInline ? (index * (equalWidth + spacing)) : 0;
-                const buttonY = isInline ? 0 : optionY;
-                const buttonWidth = isInline ? equalWidth : width;
-
-                const buttonNode = this.xmlProcessor.createItemNode(index + 1, def.child.controlType,
-                {
-                    Name: `radio_${component.key}_${index + 1}`,
-                    ...def.child.attributes,
-                    Text: option.label,
-                    // Always use the latest value from window.LAYOUT.INPUT_HEIGHT
-                    SizeF: `${buttonWidth},${window.LAYOUT && window.LAYOUT.INPUT_HEIGHT ? window.LAYOUT.INPUT_HEIGHT : 35}`,
-                    LocationFloat: `${buttonX},${buttonY}`,
-                    Font: LAYOUT.FONT_FIELDOUTPUT
-                });
-
-                // ? Add expression binding for the checkbox state
-                const expressionBindings = this.xmlProcessor.createExpressionBindings(
-                {
-                    eventName: 'BeforePrint',
-                    propertyName: 'CheckBoxState',
-                    expression: def.child.expressionTransform(component.key, option.value)
-                });
-                buttonNode.addChild(expressionBindings);
-
-                controlsNode.addChild(buttonNode);
-                
-                // ? Update position for next button
-                if (isInline)
-                {
-                    optionX += buttonWidth + buttonSpacing;
-                } 
-                else
-                {
-                    // Always use the latest value from window.LAYOUT.INPUT_HEIGHT
-                    optionY += window.LAYOUT && window.LAYOUT.INPUT_HEIGHT ? window.LAYOUT.INPUT_HEIGHT : 35;
-                }
+        const attributes = { ...def.child.attributes, Font: LAYOUT.FONT_FIELDOUTPUT, WordWrap: 'true' };
+        const glyphWidth = (Number(attributes.GlyphOptions?.Size?.split(',')[0]) || 13) * 100 / 96;
+        let optionX = 0, optionY = 0, rowHeight = 0, rowOptions = [];
+        const finishRow = () => {
+            rowOptions.forEach(option => { option.attributes.SizeF = option.attributes.SizeF.split(',')[0] + ',' + rowHeight; });
+            rowOptions = [];
+        };
+        (component.values || []).forEach((option, index) => {
+            const text = option.label || '';
+            const textWidth = this.textMeasurer.measureWidth?.(text, attributes) ??
+                (text.length * (Number(/,\s*([\d.]+)pt/.exec(attributes.Font)?.[1]) || 5) * 100 / 72 * 0.6 + 4);
+            const buttonWidth = isInline ? Math.min(width, Math.ceil(textWidth + glyphWidth + LAYOUT.CHECKBOX_TEXT_GAP)) : width;
+            if (rowOptions.length && (!isInline || optionX + LAYOUT.RADIO_OPTION_GAP + buttonWidth > width)) {
+                finishRow();
+                optionY += rowHeight + (isInline ? LAYOUT.VERTICAL_SPACING : 0);
+                optionX = 0;
+                rowHeight = 0;
+            } else if (rowOptions.length) optionX += LAYOUT.RADIO_OPTION_GAP;
+            const buttonHeight = this.textMeasurer.measure(text, Math.max(1, buttonWidth - glyphWidth - LAYOUT.CHECKBOX_TEXT_GAP),
+                attributes, LAYOUT.INPUT_HEIGHT, false);
+            const buttonNode = this.xmlProcessor.createItemNode(index + 1, def.child.controlType, {
+                ...attributes, Name: `radio_${component.key}_${index + 1}`, Text: text,
+                SizeF: `${buttonWidth},${buttonHeight}`, LocationFloat: `${optionX},${optionY}`
             });
-        }
+            buttonNode.addChild(this.xmlProcessor.createExpressionBindings({
+                eventName: 'BeforePrint', propertyName: 'CheckBoxState',
+                expression: def.child.expressionTransform(component.key, option.value)
+            }));
+            controlsNode.addChild(buttonNode);
+            rowOptions.push(buttonNode);
+            rowHeight = Math.max(rowHeight, buttonHeight);
+            optionX += buttonWidth;
+        });
+        finishRow();
+        node.attributes.SizeF = `${width},${optionY + rowHeight}`;
 
         // ? Restore original item number
         this.xmlProcessor.currentItemNum = savedItemNum;
