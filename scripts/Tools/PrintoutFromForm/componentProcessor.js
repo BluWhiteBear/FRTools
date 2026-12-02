@@ -290,6 +290,53 @@ export class ComponentProcessor
         return nodes;
     }
 
+    // Run after all cells have been measured: a neighboring cell may have made
+    // the row taller. A field's label/value pair is one logical occupant.
+    fillSingleFieldCell({ components, nodes, insets }, cellHeight) {
+        const visible = (components || []).filter(component => {
+            if (!component || this.isHidden(component) || getComponentMapping(component.type)?.renderer === 'skip') return false;
+            return DevExpressHelpers.getComponentDef(component.type).attributes?.Visible !== 'false';
+        });
+        if (visible.length !== 1) return;
+        const component = visible[0];
+        const mapping = getComponentMapping(component.type);
+        if (mapping && mapping.renderer !== 'field') return;
+        const definition = DevExpressHelpers.getComponentDef(component.type);
+        const fields = nodes.filter(node => node.attributes?.SizeF && node.attributes.Visible !== 'false');
+        if (!fields.length || fields.length > 2) return;
+        const bottom = cellHeight - insets.bottom;
+        const position = component.labelPosition || 'top';
+        const resize = (node, top, height) => {
+            const [width, oldHeight] = node.attributes.SizeF.split(',').map(Number);
+            const [x] = node.attributes.LocationFloat.split(',').map(Number);
+            node.attributes.LocationFloat = `${x},${top}`;
+            node.attributes.SizeF = `${width},${height}`;
+            if (definition.child && node.attributes.ControlType === 'XRPanel') {
+                const options = node.children.find(child => child.type === 'Controls')?.children || [];
+                for (const option of options) {
+                    if (component.inline === true) {
+                        option.attributes.SizeF = option.attributes.SizeF.split(',')[0] + ',' + height;
+                    } else {
+                        const [optionX, optionY] = option.attributes.LocationFloat.split(',').map(Number);
+                        option.attributes.LocationFloat = `${optionX},${optionY + (height - oldHeight) / 2}`;
+                    }
+                }
+            }
+        };
+        if (fields.length === 1 || /^(left|right)-/.test(position)) {
+            fields.forEach(node => resize(node, insets.top, bottom - insets.top));
+        } else if (position === 'bottom') {
+            const [value, label] = fields;
+            const labelHeight = Number(label.attributes.SizeF.split(',')[1]);
+            resize(label, bottom - labelHeight, labelHeight);
+            resize(value, insets.top, bottom - labelHeight - LAYOUT.LABEL_VALUE_GAP - insets.top);
+        } else {
+            const [label, value] = fields;
+            const valueY = Number(label.attributes.LocationFloat.split(',')[1]) + Number(label.attributes.SizeF.split(',')[1]) + LAYOUT.LABEL_VALUE_GAP;
+            resize(value, valueY, bottom - valueY);
+        }
+    }
+
     // ? Process container components like panels, fieldsets, wells
     processContainer(component, containerWidth, xOffset)
     {
@@ -388,6 +435,7 @@ export class ComponentProcessor
         if (!visibleColumns.length) return [];
         const widths = getColumnWidths(visibleColumns, containerWidth);
         let renderedHeight = 0;
+        const fieldCells = [];
 
         // ? Create table node
         const tableNode = this.xmlProcessor.createItemNode(undefined, 'XRTable',
@@ -472,6 +520,7 @@ export class ComponentProcessor
                 // ? Use calculated pixel width for components, accounting for padding
                 const columnNodes = this.processComponents(col.components, Math.max(1, colWidth - insets.left - insets.right), insets.left); // ? 10px padding on each side
                 columnNodes.forEach(node => controlsNode.addChild(node));
+                fieldCells.push({ components: col.components, nodes: columnNodes, insets });
 
                 renderedHeight = Math.max(renderedHeight, this.currentY + insets.bottom);
                 this.currentY = savedY; // ? Restore Y position
@@ -479,6 +528,8 @@ export class ComponentProcessor
 
             cellsNode.addChild(cellNode);
         });
+
+        fieldCells.forEach(cell => this.fillSingleFieldCell(cell, renderedHeight));
 
         // ? Restore original item number state
         this.xmlProcessor.currentItemNum = savedItemNum;
@@ -789,6 +840,7 @@ export class ComponentProcessor
         (component.rows || []).forEach((row, rowIndex) =>
         {
             let rowHeight = LAYOUT.INPUT_HEIGHT;
+            const fieldCells = [];
             // ? Create row node
             const rowNode = this.xmlProcessor.createItemNode(rowIndex + 1, 'XRTableRow',
             {
@@ -833,6 +885,7 @@ export class ComponentProcessor
                     const cellWidth = Math.max(1, containerWidth / row.length - insets.left - insets.right);
                     const cellNodes = this.processComponents(cell.components, cellWidth, insets.left);
                     cellNodes.forEach(node => controlsNode.addChild(node));
+                    fieldCells.push({ components: cell.components, nodes: cellNodes, insets });
 
                     rowHeight = Math.max(rowHeight, this.currentY + insets.bottom);
                     this.currentY = savedY; // ? Restore Y position
@@ -840,6 +893,7 @@ export class ComponentProcessor
 
                 cellsNode.addChild(cellNode);
             });
+            fieldCells.forEach(cell => this.fillSingleFieldCell(cell, rowHeight));
             rowNode.attributes.Weight = String(rowHeight);
             renderedHeight += rowHeight;
         });

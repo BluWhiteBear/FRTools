@@ -38,6 +38,7 @@ export const FIELD_CONTROLS = {
         controlType: 'XRCheckBox',
         get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
         attributes: {
+            TextAlignment: 'MiddleLeft',
             Padding: '2,2,0,0,100',
             GlyphOptions: {
                 Size: '13,13'
@@ -74,6 +75,7 @@ export const FIELD_CONTROLS = {
             get defaultHeight() { return LAYOUT.INPUT_HEIGHT; },
             requiresLabel: false,
             attributes: {
+                TextAlignment: 'MiddleLeft',
                 Padding: '2,2,0,0,100',
                 GlyphOptions: {
                     Size: '13,13'

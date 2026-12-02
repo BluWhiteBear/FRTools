@@ -28,6 +28,16 @@ long labels leave room for values. The output fills the remaining width. Column
 and cell insets still apply once around the pair. Custom profiles may explicitly
 set `widthMultiplier` when a narrower output is intended.
 
+Once all cells in a table row or column layout have been measured,
+`fillSingleFieldCell` expands a sole visible field to the row's usable height.
+Hidden and skipped components do not count as occupants. A field's label and
+output are one logical occupant: side labels share its height, while top/bottom
+labels retain their measured height and the output uses the remaining space.
+Multiple visible fields keep their stacked layout. Nested structural components
+keep their own layout rules. Checkbox glyph sizes and picture sizing modes are
+unchanged; only their control frames expand. Inline radio options fill the
+expanded frame; vertical option lists stay together and are centered inside it.
+
 Plain panels, fieldsets, and tab panes default to `CONTAINER_PADDING: 0` so
 nesting a grouping wrapper does not enlarge the layout. Bordered wells use
 `WELL_PADDING: 8`; each deliberately nested well has its own visible inset.

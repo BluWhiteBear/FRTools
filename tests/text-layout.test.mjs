@@ -76,6 +76,121 @@ test('field outputs use the complete available width for every built-in profile'
     }
 });
 
+test('checkboxes and radio options explicitly override parent top alignment', () => {
+    const p = processor();
+    const nodes = p.processComponents([
+        field('check', { type: 'checkbox' }),
+        field('choice', { type: 'radio', hideLabel: true, inline: true, values: [
+            { label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }
+        ] })
+    ], 300);
+    const check = nodes.find(node => node.attributes.Name === 'check');
+    const radio = nodes.find(node => node.attributes.Name === 'radioPanel_choice');
+    assert.equal(check.attributes.TextAlignment, 'MiddleLeft');
+    for (const option of controls(radio)) assert.equal(option.attributes.TextAlignment, 'MiddleLeft');
+    const xml = new XMLProcessor();
+    const output = xml.generateXML(xml.buildNode('Controls', {}, nodes));
+    const checkTags = output.match(/<Item\d+\b[^>]*ControlType="XRCheckBox"[^>]*>/g);
+    assert.equal(checkTags.length, 3);
+    for (const tag of checkTags) assert.match(tag, /TextAlignment="MiddleLeft"/);
+});
+
+const cellLayout = (type, groups) => type === 'table'
+    ? { type, rows: [groups.map(components => ({ components }))] }
+    : { type, columns: groups.map(components => ({ components })) };
+const rowCells = root => root.children[0].children[0].children[0].children;
+
+test('a sole checkbox or output fills the height established by neighboring cells', () => {
+    for (const type of ['table', 'columns']) {
+        const p = processor();
+        const [root, following] = p.processComponents([cellLayout(type, [
+            [{ type: 'content', key: 'tall', html: 'Wrap content' }],
+            [field('county', { type: 'checkbox' }), { type: 'hidden', key: 'hidden' }, { type: 'button', key: 'submit' }],
+            [field('other', { hideLabel: true })]
+        ]), field('following', { hideLabel: true })], 600);
+        const cells = rowCells(root);
+        for (const cell of cells) {
+            const [child] = controls(cell);
+            assert.equal(height(child), 90);
+            assert.equal(y(child), 0);
+            assert.equal(Number(child.attributes.SizeF.split(',')[0]), 200 - 2 * (type === 'table' ? LAYOUT.TABLE_CELL_PADDING : LAYOUT.COLUMN_PADDING));
+        }
+        assert.deepEqual(controls(cells[1])[0].attributes.GlyphOptions, { Size: '13,13' });
+        assert.equal(y(following), 90 + LAYOUT.VERTICAL_SPACING);
+    }
+});
+
+test('sole field label/output pairs share full cell height for every label position', () => {
+    for (const type of ['table', 'columns']) for (const labelPosition of ['top', 'bottom', 'left-left', 'right-left']) {
+        const [root] = processor().processComponents([cellLayout(type, [
+            [{ type: 'content', key: 'tall', html: 'Wrap content' }],
+            [field('value', { labelPosition })]
+        ])], 600);
+        const children = controls(rowCells(root)[1]);
+        const label = children.find(node => node.attributes.Name === 'label_value');
+        const value = children.find(node => node.attributes.Name === 'value');
+        if (labelPosition === 'top') {
+            assert.equal(height(label), LAYOUT.LABEL_HEIGHT);
+            assert.equal(y(value), height(label) + LAYOUT.LABEL_VALUE_GAP);
+            assert.equal(y(value) + height(value), 90);
+        } else if (labelPosition === 'bottom') {
+            assert.equal(y(label) + height(label), 90);
+            assert.equal(y(value) + height(value) + LAYOUT.LABEL_VALUE_GAP, y(label));
+        } else {
+            assert.equal(height(label), 90);
+            assert.equal(height(value), 90);
+            assert.equal(y(label), 0);
+            assert.equal(y(value), 0);
+        }
+    }
+});
+
+test('cells with several visible fields retain their original stack and spacing', () => {
+    for (const type of ['table', 'columns']) {
+        const [root] = processor().processComponents([cellLayout(type, [
+            [{ type: 'content', key: 'tall', html: 'Wrap content' }],
+            [field('first', { hideLabel: true }), field('second', { hideLabel: true })]
+        ])], 600);
+        const [first, second] = controls(rowCells(root)[1]);
+        assert.equal(height(first), LAYOUT.INPUT_HEIGHT);
+        assert.equal(height(second), LAYOUT.INPUT_HEIGHT);
+        assert.equal(y(second), LAYOUT.INPUT_HEIGHT + LAYOUT.VERTICAL_SPACING);
+        assert.equal(height(root), 90);
+    }
+});
+
+test('sole radio groups fill the cell without distorting glyphs or their option arrangement', () => {
+    for (const inline of [true, false]) {
+        const [root] = processor().processComponents([cellLayout('table', [
+            [{ type: 'content', key: 'tall', html: 'Wrap content' }],
+            [field('radio', { type: 'radio', hideLabel: true, inline, values: [
+                { label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }
+            ] })]
+        ])], 600);
+        const [panel] = controls(rowCells(root)[1]);
+        const options = controls(panel);
+        assert.equal(height(panel), 90);
+        assert.equal(panel.attributes.CanShrink, 'false');
+        options.forEach(option => assert.deepEqual(option.attributes.GlyphOptions, { Size: '13,13' }));
+        if (inline) options.forEach(option => { assert.equal(height(option), 90); assert.equal(y(option), 0); });
+        else {
+            options.forEach(option => assert.equal(height(option), LAYOUT.INPUT_HEIGHT));
+            assert.equal(y(options[0]), (90 - 2 * LAYOUT.INPUT_HEIGHT) / 2);
+            assert.equal(y(options[1]) - y(options[0]), LAYOUT.INPUT_HEIGHT);
+        }
+    }
+});
+
+test('sole signature fills its frame while retaining proportional image sizing', () => {
+    const [root] = processor().processComponents([cellLayout('columns', [
+        [field('tall', { label: 'Wrap label' })],
+        [field('signature', { type: 'signature', hideLabel: true })]
+    ])], 600);
+    const [image] = controls(rowCells(root)[1]);
+    assert.equal(height(image), height(root));
+    assert.equal(image.attributes.Sizing, 'ZoomImage');
+});
+
 test('long side labels preserve output space and narrow rows stay within bounds', () => {
     for (const available of [1, 8, 75, 300]) {
         const p = processor();
