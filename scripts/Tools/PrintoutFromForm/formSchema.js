@@ -102,10 +102,27 @@ export function normalizeFormExport(input) {
 }
 
 export function getColumnWidths(columns, width) {
-    const units = columns.map(column => {
-        const value = Number(column.width);
-        return Number.isFinite(value) && value > 0 ? value : 6;
+    return columns.map(column => width * columnUnits(column) / 12);
+}
+
+function columnUnits(column) {
+    const value = Number(column.width);
+    return Number.isFinite(value) && value > 0 ? Math.min(12, value) : 6;
+}
+
+// Form.io widths are Bootstrap spans, not relative weights. Six 6-unit
+// columns are three rows of halves; incomplete rows retain their empty space.
+export function getColumnRows(columns) {
+    const rows = [];
+    let row = [], used = 0;
+    columns.forEach((column, index) => {
+        if (column.hidden) return;
+        const units = columnUnits(column);
+        const offset = Math.min(12 - units, Math.max(0, Number(column.offset) || 0));
+        if (row.length && used + offset + units > 12) { rows.push(row); row = []; used = 0; }
+        row.push({ column, index, units, offset });
+        used += offset + units;
     });
-    const total = units.reduce((sum, value) => sum + value, 0);
-    return units.map(value => width * value / total);
+    if (row.length) rows.push(row);
+    return rows;
 }

@@ -77,12 +77,16 @@ test('renderReport builds a page and inspectable bands without undefined XML ref
         assert.equal(page.style.transform, 'scale(0.96)');
         assert.equal(page.style['--report-grid-size'], '12.5px');
         assert.equal(page.style['--report-grid-origin-x'], '50px');
+        for (const side of ['left', 'right', 'top', 'bottom']) assert.equal(page.style['--report-margin-' + side], '50px');
         assert.equal(viewer.renderReport(xml.replace('SnapGridSize="12.5"', 'SnapGridSize="0"')), true);
         assert.equal(viewer.container.children[0].children[0].style['--report-grid-size'], '10px');
         assert.equal(viewer.renderReport(xml.replace('SnapGridSize="12.5"', 'ReportUnit="TenthsOfAMillimeter" SnapGridSize="25.4"')), true);
         const metricPage = viewer.container.children[0].children[0];
         assert.equal(metricPage.style['--report-grid-size'], '25.4px');
         assert.equal(metricPage.style.transform, 'scale(' + 96 / 254 + ')');
+        assert.equal(viewer.renderReport(xml.replace('Margins="50,50,50,50"', 'Margins="0,20,30,40"')), true);
+        const asymmetricPage = viewer.container.children[0].children[0];
+        assert.deepEqual(['left', 'right', 'top', 'bottom'].map(side => asymmetricPage.style['--report-margin-' + side]), ['0px', '20px', '30px', '40px']);
     } finally {
         globalThis.document = originalDocument;
         globalThis.DOMParser = originalParser;

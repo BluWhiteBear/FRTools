@@ -119,11 +119,16 @@ run('boundary toggle draws a grid at report spacing and scales with zoom', () =>
     assert(getComputedStyle(band).backgroundSize.startsWith('25px 25px'), 'Grid spacing differs from SnapGridSize');
     const page = viewer.container.querySelector('.report-page');
     assert(page.style.getPropertyValue('--report-grid-origin-x') === '50px', 'Grid origin ignores the printable margin');
+    const margins = getComputedStyle(page, '::after');
+    assert(margins.display === 'block' && margins.borderTopStyle === 'dashed', 'Margin guides are missing');
+    assert(margins.left === '50px' && margins.right === '50px' && margins.top === '50px' && margins.bottom === '50px', 'Margin guides do not follow report margins');
+    assert(margins.pointerEvents === 'none', 'Margin guides intercept selection');
     viewer.setZoom(2);
     assert(page.style.transform === 'scale(1.92)', 'Grid does not share the report zoom');
     viewer.setZoom(1);
     toggle.click();
     assert(getComputedStyle(band).backgroundImage === 'none', 'Grid remained visible after disabling boundaries');
+    assert(getComputedStyle(page, '::after').display === 'none', 'Margins remained visible after disabling boundaries');
 });
 run('safe DTD rejection', () => {
     let rejected = false;

@@ -515,3 +515,24 @@
 @media print {
     .show-boundaries .report-page .report-band { background-image: none !important; }
 }
+
+/* Overlay the printable rectangle so guides remain visible over band colors.
+   The shadow shades only the margins, clipped to the page; clicks pass through. */
+.report-page::after { display: none; }
+.show-boundaries .report-page::after {
+    content: '';
+    display: block;
+    position: absolute;
+    left: var(--report-margin-left, 0px);
+    right: var(--report-margin-right, 0px);
+    top: var(--report-margin-top, 0px);
+    bottom: var(--report-margin-bottom, 0px);
+    box-sizing: border-box;
+    border: 1px dashed #a32942;
+    box-shadow: 0 0 0 100000px rgba(100, 100, 100, 0.12);
+    pointer-events: none;
+    z-index: 20;
+}
+@media print {
+    .show-boundaries .report-page::after { display: none; }
+}

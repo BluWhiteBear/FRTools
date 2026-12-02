@@ -1,7 +1,7 @@
 import { ReportTextMeasurer, WRAPPING_TEXT } from './textLayout.js';
 import { layoutInsets } from './reportLayout.js';
 import { getComponentMapping, bindingProperty } from './componentMappings.js';
-import { getColumnWidths, gridColumns } from './formSchema.js';
+import { getColumnRows, gridColumns } from './formSchema.js';
 //#region Imports
 
 import { LAYOUT } from './layoutConfig.js';
@@ -418,133 +418,68 @@ export class ComponentProcessor
     }
 
     // ? Process columns components
-    processColumns(component, containerWidth, xOffset)
-    {
-        // ? Skip if columns component is hidden
-        if (this.isHidden(component))
-        {
-            this.xmlProcessor.currentItemNum++;
-            return [];
-        }
-
-        const nodes = [];
-        const columnDef = DevExpressHelpers.getContainerDef('columns');
-
-        // ? Filter out hidden columns
-        const visibleColumns = component.columns.filter(col => !this.isHidden(col));
-
-        if (!visibleColumns.length) return [];
-        const widths = getColumnWidths(visibleColumns, containerWidth);
-        let renderedHeight = 0;
-        const fieldCells = [];
-
-        // ? Create table node
-        const tableNode = this.xmlProcessor.createItemNode(undefined, 'XRTable',
-        {
-            Name: component.key || `columns${Date.now()}`,
-            ...columnDef.attributes,
-            SizeF: `${containerWidth},0`,
-            LocationFloat: `${xOffset},${this.currentY}`,
-            KeepTogether: true,
-            AdjustToContainerWidth: true
+    processColumns(component, containerWidth, xOffset) {
+        if (this.isHidden(component)) return [];
+        const definition = DevExpressHelpers.getContainerDef('columns');
+        const originalY = this.currentY, savedItemNum = this.xmlProcessor.currentItemNum;
+        const layoutId = this.columnLayoutId = (this.columnLayoutId || 0) + 1;
+        const table = this.xmlProcessor.createItemNode(undefined, 'XRTable', {
+            Name: component.key || 'columns' + savedItemNum, ...definition.attributes,
+            SizeF: containerWidth + ',0', LocationFloat: xOffset + ',' + originalY,
+            KeepTogether: true, AdjustToContainerWidth: true
         });
-
-        // ? Save current item number state
-        const savedItemNum = this.xmlProcessor.currentItemNum;
-
-        // ? Create Rows container (no attributes needed)
-        const rowsNode = this.xmlProcessor.buildNode('Rows', {});
-        tableNode.addChild(rowsNode);
-
-        // ? Reset item numbering for the row
-        this.xmlProcessor.currentItemNum = 0;
-
-        // ? Create row as Item1
-        const rowNode = this.xmlProcessor.createItemNode(1, 'XRTableRow',
-        {
-            Name: `columnsRow_${Date.now()}`,
-            Weight: '1'
-        });
-        rowsNode.addChild(rowNode);
-
-        // ? Create Cells container
-        const cellsNode = this.xmlProcessor.buildNode('Cells', {});
-        rowNode.addChild(cellsNode);
-
-        // ? Reset item numbering for cells
-        this.xmlProcessor.currentItemNum = 0;
-
-        // ? Process only visible columns
-        let visibleIndex = 0;
-        component.columns.forEach((col, index) =>
-        {
-            // ? Skip hidden columns but maintain item numbering
-            if (this.isHidden(col))
-            {
-                this.xmlProcessor.currentItemNum++;
-                return;
-            }
-
-            // ? Calculate this column's width based on its units
-            const colWidth = widths[visibleIndex];
-            
-            // ? Calculate weight - if no width specified, use equal distribution
-            const colWeight = colWidth / containerWidth;
-            
-            // ? Convert weight to string before passing to createItemNode
-            const weightStr = String(colWeight.toFixed(6));
-            const widthStr = String(colWidth.toFixed(1));
-            
-            // ? Create cell with explicit item number (Item1, Item2, etc.)
-            const cellNode = this.xmlProcessor.createItemNode(visibleIndex + 1, 'XRTableCell',
-            {
-                Name: `column_${index + 1}`,
-                Weight: weightStr, // ? Pass as string
-                WidthF: widthStr, // ? Pass as string
-                ...columnDef.cellAttributes
+        const rows = this.xmlProcessor.buildNode('Rows', {});
+        table.addChild(rows);
+        let totalHeight = 0;
+        for (const [rowIndex, entries] of getColumnRows(component.columns || []).entries()) {
+            const row = this.xmlProcessor.createItemNode(rowIndex + 1, 'XRTableRow', {
+                Name: 'columnsRow_' + layoutId + '_' + rowIndex, Weight: '1'
             });
-            visibleIndex++;
-
-            // ? Process components within the column
-            if (col.components)
-            {
-                const controlsNode = this.xmlProcessor.buildNode('Controls', {});
-                cellNode.addChild(controlsNode);
-
-                // ? Reset item numbering for cell contents
-                this.xmlProcessor.currentItemNum = 0;
-
-                const savedY = this.currentY;
-                const insets = layoutInsets(columnDef, colWidth);
+            const cells = this.xmlProcessor.buildNode('Cells', {});
+            row.addChild(cells);
+            const fieldCells = [];
+            let rowHeight = 0, used = 0;
+            const addCell = (units, name) => {
+                const cell = this.xmlProcessor.createItemNode(cells.children.length + 1, 'XRTableCell', {
+                    ...definition.cellAttributes, Name: name,
+                    Weight: String(units / 12), WidthF: String(containerWidth * units / 12)
+                });
+                cells.addChild(cell);
+                return cell;
+            };
+            for (const { column, index, units, offset } of entries) {
+                if (offset) addCell(offset, 'column_offset_' + (index + 1));
+                const cell = addCell(units, 'column_' + (index + 1));
+                used += offset + units;
+                const insets = layoutInsets(definition, containerWidth * units / 12);
                 this.currentY = insets.top;
-
-                // ? Use calculated pixel width for components, accounting for padding
-                const columnNodes = this.processComponents(col.components, Math.max(1, colWidth - insets.left - insets.right), insets.left); // ? 10px padding on each side
-                columnNodes.forEach(node => controlsNode.addChild(node));
-                fieldCells.push({ components: col.components, nodes: columnNodes, insets });
-
-                renderedHeight = Math.max(renderedHeight, this.currentY + insets.bottom);
-                this.currentY = savedY; // ? Restore Y position
+                this.xmlProcessor.currentItemNum = 0;
+                const nodes = this.processComponents(column.components || [],
+                    Math.max(1, containerWidth * units / 12 - insets.left - insets.right), insets.left);
+                cell.addChild(this.xmlProcessor.buildNode('Controls', {}, nodes));
+                fieldCells.push({ components: column.components, nodes, insets });
+                rowHeight = Math.max(rowHeight, this.currentY + insets.bottom);
+                this.currentY = originalY;
             }
-
-            cellsNode.addChild(cellNode);
-        });
-
-        fieldCells.forEach(cell => this.fillSingleFieldCell(cell, renderedHeight));
-
-        // ? Restore original item number state
+            if (used < 12) addCell(12 - used, 'column_remaining_' + rowIndex);
+            // Submit-only and wholly empty rows have no printable content.
+            if (!rowHeight) continue;
+            fieldCells.forEach(cell => this.fillSingleFieldCell(cell, rowHeight));
+            if (rows.children.length) {
+                const previous = rows.children.at(-1);
+                previous.attributes.Weight = String(Number(previous.attributes.Weight) + LAYOUT.VERTICAL_SPACING);
+                previous.attributes.HeightF = Number(previous.attributes.Weight);
+                totalHeight += LAYOUT.VERTICAL_SPACING;
+            }
+            row.attributes.Weight = String(rowHeight);
+            row.attributes.HeightF = rowHeight;
+            rows.addChild(row);
+            totalHeight += rowHeight;
+        }
         this.xmlProcessor.currentItemNum = savedItemNum;
-
-        tableNode.attributes.SizeF = `${containerWidth},${renderedHeight}`;
-        this.currentY += renderedHeight;
-
-        // console.log('[processColumns] createItemNode', {
-        //     currentRef: this.xmlProcessor.currentRef,
-        //     Name: component.key || `columns${Date.now()}`
-        // });
-
-        nodes.push(tableNode);
-        return nodes;
+        this.currentY = originalY + totalHeight;
+        table.attributes.SizeF = containerWidth + ',' + totalHeight;
+        return totalHeight ? [table] : [];
     }
 
     // ? Calculate label and component positions based on labelPosition property

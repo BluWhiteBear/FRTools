@@ -28,6 +28,16 @@ long labels leave room for values. The output fills the remaining width. Column
 and cell insets still apply once around the pair. Custom profiles may explicitly
 set `widthMultiplier` when a narrower output is intended.
 
+Form.io column widths are spans in a 12-unit grid, not relative weights. A
+6-unit column uses half the report width, and additional columns wrap when
+their spans exceed 12. `getColumnRows` owns that planning, including offsets.
+The builder emits an XRTableRow per printable wrapped row; spacer cells preserve
+offsets and incomplete rows. Each row calculates its own height and applies
+single-field filling independently, with one vertical gap between rows.
+Empty and submit-only rows add no print space. The consent-section fixture
+checks six 6-unit columns: the first four become two rows of halves; the final
+submit/empty pair is omitted.
+
 Once all cells in a table row or column layout have been measured,
 `fillSingleFieldCell` expands a sole visible field to the row's usable height.
 Hidden and skipped components do not count as occupants. A field's label and

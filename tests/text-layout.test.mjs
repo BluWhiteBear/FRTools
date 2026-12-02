@@ -5,6 +5,7 @@ import { ComponentProcessor } from '../scripts/Tools/PrintoutFromForm/componentP
 import { XMLProcessor } from '../scripts/Tools/PrintoutFromForm/xmlProcessor.js';
 import { LAYOUT } from '../scripts/Tools/PrintoutFromForm/layoutConfig.js';
 import { consentMarkup } from './fixtures/consentText.mjs';
+import { readFileSync } from 'node:fs';
 
 globalThis.window = { LAYOUT };
 const field = (key, extra = {}) => ({ type: 'textfield', key, label: key, input: true, ...extra });
@@ -98,7 +99,7 @@ test('checkboxes and radio options explicitly override parent top alignment', ()
 
 const cellLayout = (type, groups) => type === 'table'
     ? { type, rows: [groups.map(components => ({ components }))] }
-    : { type, columns: groups.map(components => ({ components })) };
+    : { type, columns: groups.map(components => ({ width: 12 / groups.length, components })) };
 const rowCells = root => root.children[0].children[0].children[0].children;
 
 test('a sole checkbox or output fills the height established by neighboring cells', () => {
@@ -270,6 +271,46 @@ test('fields reach the content edge inside table cells and columns', () => {
         assert.equal(Number(label.attributes.LocationFloat.split(',')[0]), inset);
         assert.equal(Number(value.attributes.LocationFloat.split(',')[0]) + Number(value.attributes.SizeF.split(',')[0]), 180 - inset);
     }
+});
+
+test('the supplied consent section wraps six half-width columns into two printable rows', () => {
+    const section = JSON.parse(readFileSync(new URL('./fixtures/consentColumns.json', import.meta.url), 'utf8'));
+    const original = JSON.stringify(section), p = processor();
+    p.textMeasurer.measureWidth = text => text.length * 3 + 4;
+    const [table, following] = p.processComponents([section, field('following', { hideLabel: true })], 750);
+    const rows = table.children[0].children;
+    assert.equal(rows.length, 2, 'Submit-only third row must not add report space');
+    const cells = row => row.children[0].children;
+    assert.deepEqual(rows.map(row => cells(row).length), [2, 2]);
+    for (const row of rows) for (const cell of cells(row)) {
+        assert.equal(Number(cell.attributes.WidthF), 375);
+        assert.equal(Number(cell.attributes.Weight), 0.5);
+    }
+    assert.equal(controls(cells(rows[0])[0])[0].attributes.Name, 'label_txtClientsNameInformed');
+    assert.equal(controls(cells(rows[0])[1])[0].attributes.Name, 'chkInformedClientIsMinor');
+    const signatureControls = controls(cells(rows[1])[0]);
+    const image = signatureControls.find(node => node.attributes.Name === 'signature6');
+    assert.equal(Number(image.attributes.SizeF.split(',')[0]), 359);
+    const options = controls(signatureControls.find(node => node.attributes.Name === 'radioPanel_rdoInformedSignatureOf'));
+    assert.ok(options.every(option => y(option) === 0));
+    assert.ok(Number(rows[0].attributes.Weight) < Number(rows[1].attributes.Weight));
+    assert.equal(height(table), rows.reduce((sum, row) => sum + Number(row.attributes.Weight), 0));
+    assert.equal(y(following), height(table) + LAYOUT.VERTICAL_SPACING);
+    assert.equal(JSON.stringify(section), original);
+});
+
+test('incomplete column rows and offsets retain their intended blank width', () => {
+    const [table] = processor().processComponents([{ type: 'columns', columns: [
+        { width: 4, offset: 2, components: [field('value', { hideLabel: true })] }
+    ] }], 120);
+    const cells = rowCells(table);
+    assert.deepEqual(cells.map(cell => Number(cell.attributes.WidthF)), [20, 40, 60]);
+    assert.equal(Number(controls(cells[1])[0].attributes.SizeF.split(',')[0]), 40 - 2 * LAYOUT.COLUMN_PADDING);
+    const [wrapped] = processor().processComponents([{ type: 'columns', columns: Array.from({ length: 3 }, (_, i) => ({
+        width: 6, components: [field('v' + i, { hideLabel: true })]
+    })) }], 120);
+    assert.equal(wrapped.children[0].children.length, 2);
+    assert.equal(wrapped.children[0].children[1].children[0].children[1].attributes.Name, 'column_remaining_1');
 });
 
 test('HTML/content is measured once using the exact converted markup, font and padding', () => {

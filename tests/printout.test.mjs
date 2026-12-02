@@ -379,6 +379,12 @@ test('complete conversion preserves text, produces parseable XML, and round-trip
     const example = DevExpressConverter.transformToDevExpress(fixture);
     assert.ok(example[0].ReportTemplate.length > 0);
     assert.deepEqual(Utils.validateXmlOutput(Utils.decodeReportTemplate(example[0].ReportTemplate).content), ['SUCCESS: Parsed XML and embedded datasource schemas']);
+    const consent = JSON.parse(readFileSync(new URL('./fixtures/consentColumns.json', import.meta.url), 'utf8'));
+    const consentReport = DevExpressConverter.transformToDevExpress({ title: 'Consent layout regression', components: [consent] });
+    const consentXml = Utils.decodeReportTemplate(consentReport[0].ReportTemplate).content;
+    assert.equal((consentXml.match(/Name="columnsRow_/g) || []).length, 2);
+    assert.equal((consentXml.match(/WidthF="370"/g) || []).length, 4);
+    assert.doesNotMatch(consentXml, /Text="Submit"/);
 });
 
 

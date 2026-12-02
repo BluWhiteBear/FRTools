@@ -236,6 +236,9 @@ export class ReportViewer {
                 const gridSize = Number(model.root.attrs.SnapGridSize);
                 page.style.setProperty('--report-grid-size', (Number.isFinite(gridSize) && gridSize > 0 ? gridSize : 10) + 'px');
                 page.style.setProperty('--report-grid-origin-x', model.geometry.margins[0] + 'px');
+                ['left', 'right', 'top', 'bottom'].forEach((side, index) => {
+                    page.style.setProperty('--report-margin-' + side, model.geometry.margins[index] + 'px');
+                });
                 page.dataset.pageNumber = pageIndex + 1;
                 page.style.width = model.geometry.width + 'px';
                 page.style.height = model.geometry.height + 'px';
