@@ -306,6 +306,30 @@ export class ComponentProcessor
         if (!fields.length || fields.length > 2) return;
         const bottom = cellHeight - insets.bottom;
         const position = component.labelPosition || 'top';
+        const availableHeight = bottom - insets.top;
+        const naturalHeight = Math.max(...fields.map(node => Number(node.attributes.LocationFloat.split(',')[1]) + Number(node.attributes.SizeF.split(',')[1]))) - insets.top;
+        if (availableHeight <= 0 || naturalHeight / availableHeight < LAYOUT.CELL_FILL_MIN_RATIO) return;
+        const changes = [];
+        const plan = (node, top, height) => changes.push({ node, top, height });
+        if (fields.length === 1 || /^(left|right)-/.test(position)) {
+            fields.forEach(node => plan(node, insets.top, availableHeight));
+        } else if (position === 'bottom') {
+            const [value, label] = fields;
+            const labelHeight = Number(label.attributes.SizeF.split(',')[1]);
+            plan(label, bottom - labelHeight, labelHeight);
+            plan(value, insets.top, bottom - labelHeight - LAYOUT.LABEL_VALUE_GAP - insets.top);
+        } else {
+            const [label, value] = fields;
+            const valueY = Number(label.attributes.LocationFloat.split(',')[1]) + Number(label.attributes.SizeF.split(',')[1]) + LAYOUT.LABEL_VALUE_GAP;
+            plan(value, valueY, bottom - valueY);
+        }
+        // A percentage alone can allow enormous growth on tall controls. Check
+        // every proposed control height as well; preserve natural layout if any
+        // part would stretch too far or shrink below its measured size.
+        if (changes.some(({ node, height }) => {
+            const growth = height - Number(node.attributes.SizeF.split(',')[1]);
+            return growth < 0 || growth > LAYOUT.CELL_FILL_MAX_GROWTH;
+        })) return;
         const resize = (node, top, height) => {
             const [width, oldHeight] = node.attributes.SizeF.split(',').map(Number);
             const [x] = node.attributes.LocationFloat.split(',').map(Number);
@@ -324,18 +348,7 @@ export class ComponentProcessor
                 }
             }
         };
-        if (fields.length === 1 || /^(left|right)-/.test(position)) {
-            fields.forEach(node => resize(node, insets.top, bottom - insets.top));
-        } else if (position === 'bottom') {
-            const [value, label] = fields;
-            const labelHeight = Number(label.attributes.SizeF.split(',')[1]);
-            resize(label, bottom - labelHeight, labelHeight);
-            resize(value, insets.top, bottom - labelHeight - LAYOUT.LABEL_VALUE_GAP - insets.top);
-        } else {
-            const [label, value] = fields;
-            const valueY = Number(label.attributes.LocationFloat.split(',')[1]) + Number(label.attributes.SizeF.split(',')[1]) + LAYOUT.LABEL_VALUE_GAP;
-            resize(value, valueY, bottom - valueY);
-        }
+        changes.forEach(({ node, top, height }) => resize(node, top, height));
     }
 
     // ? Process container components like panels, fieldsets, wells

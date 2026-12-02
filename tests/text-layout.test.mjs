@@ -102,7 +102,7 @@ const cellLayout = (type, groups) => type === 'table'
     : { type, columns: groups.map(components => ({ width: 12 / groups.length, components })) };
 const rowCells = root => root.children[0].children[0].children[0].children;
 
-test('a sole checkbox or output fills the height established by neighboring cells', () => {
+test('sole checkboxes and outputs retain natural height beside much taller cells', () => {
     for (const type of ['table', 'columns']) {
         const p = processor();
         const [root, following] = p.processComponents([cellLayout(type, [
@@ -113,7 +113,7 @@ test('a sole checkbox or output fills the height established by neighboring cell
         const cells = rowCells(root);
         for (const cell of cells) {
             const [child] = controls(cell);
-            assert.equal(height(child), 90);
+            assert.equal(height(child), cell === cells[0] ? 90 : LAYOUT.INPUT_HEIGHT);
             assert.equal(y(child), 0);
             assert.equal(Number(child.attributes.SizeF.split(',')[0]), 200 - 2 * (type === 'table' ? LAYOUT.TABLE_CELL_PADDING : LAYOUT.COLUMN_PADDING));
         }
@@ -122,7 +122,7 @@ test('a sole checkbox or output fills the height established by neighboring cell
     }
 });
 
-test('sole field label/output pairs share full cell height for every label position', () => {
+test('sole label/output pairs retain natural layout in much taller cells', () => {
     for (const type of ['table', 'columns']) for (const labelPosition of ['top', 'bottom', 'left-left', 'right-left']) {
         const [root] = processor().processComponents([cellLayout(type, [
             [{ type: 'content', key: 'tall', html: 'Wrap content' }],
@@ -134,13 +134,13 @@ test('sole field label/output pairs share full cell height for every label posit
         if (labelPosition === 'top') {
             assert.equal(height(label), LAYOUT.LABEL_HEIGHT);
             assert.equal(y(value), height(label) + LAYOUT.LABEL_VALUE_GAP);
-            assert.equal(y(value) + height(value), 90);
+            assert.equal(height(value), LAYOUT.INPUT_HEIGHT);
         } else if (labelPosition === 'bottom') {
-            assert.equal(y(label) + height(label), 90);
+            assert.equal(y(label) + height(label), LAYOUT.INPUT_HEIGHT + LAYOUT.LABEL_VALUE_GAP + LAYOUT.LABEL_HEIGHT);
             assert.equal(y(value) + height(value) + LAYOUT.LABEL_VALUE_GAP, y(label));
         } else {
-            assert.equal(height(label), 90);
-            assert.equal(height(value), 90);
+            assert.equal(height(label), LAYOUT.LABEL_HEIGHT);
+            assert.equal(height(value), LAYOUT.INPUT_HEIGHT);
             assert.equal(y(label), 0);
             assert.equal(y(value), 0);
         }
@@ -161,7 +161,7 @@ test('cells with several visible fields retain their original stack and spacing'
     }
 });
 
-test('sole radio groups fill the cell without distorting glyphs or their option arrangement', () => {
+test('radio groups retain natural height and option arrangement in tall cells', () => {
     for (const inline of [true, false]) {
         const [root] = processor().processComponents([cellLayout('table', [
             [{ type: 'content', key: 'tall', html: 'Wrap content' }],
@@ -171,13 +171,13 @@ test('sole radio groups fill the cell without distorting glyphs or their option 
         ])], 600);
         const [panel] = controls(rowCells(root)[1]);
         const options = controls(panel);
-        assert.equal(height(panel), 90);
+        assert.equal(height(panel), (inline ? 1 : 2) * LAYOUT.INPUT_HEIGHT);
         assert.equal(panel.attributes.CanShrink, 'false');
         options.forEach(option => assert.deepEqual(option.attributes.GlyphOptions, { Size: '13,13' }));
-        if (inline) options.forEach(option => { assert.equal(height(option), 90); assert.equal(y(option), 0); });
+        if (inline) options.forEach(option => { assert.equal(height(option), LAYOUT.INPUT_HEIGHT); assert.equal(y(option), 0); });
         else {
             options.forEach(option => assert.equal(height(option), LAYOUT.INPUT_HEIGHT));
-            assert.equal(y(options[0]), (90 - 2 * LAYOUT.INPUT_HEIGHT) / 2);
+            assert.equal(y(options[0]), 0);
             assert.equal(y(options[1]) - y(options[0]), LAYOUT.INPUT_HEIGHT);
         }
     }
@@ -202,7 +202,7 @@ test('inline radio captions determine option width and excess options wrap witho
     for (const option of options) assert.ok(x(option) + w(option) <= 100);
 });
 
-test('wrapped inline radio rows retain their positions when their cell expands', () => {
+test('wrapped inline radio rows retain natural bounds beside a much taller cell', () => {
     const p = processor();
     p.textMeasurer.measureWidth = () => 80;
     const [root] = p.processComponents([cellLayout('table', [
@@ -213,7 +213,7 @@ test('wrapped inline radio rows retain their positions when their cell expands',
     ])], 200);
     const [panel] = controls(rowCells(root)[1]);
     const [first, second] = controls(panel);
-    assert.equal(height(panel), height(root));
+    assert.equal(height(panel), 2 * LAYOUT.INPUT_HEIGHT + LAYOUT.VERTICAL_SPACING);
     assert.equal(height(first), LAYOUT.INPUT_HEIGHT);
     assert.equal(height(second), LAYOUT.INPUT_HEIGHT);
     assert.ok(y(second) >= y(first) + height(first) + LAYOUT.VERTICAL_SPACING);
@@ -232,13 +232,13 @@ test('field labels and outputs are bottom aligned, including grid cells', () => 
     }
 });
 
-test('sole signature fills its frame while retaining proportional image sizing', () => {
+test('signature retains natural frame height and proportional image sizing beside tall content', () => {
     const [root] = processor().processComponents([cellLayout('columns', [
         [field('tall', { label: 'Wrap label' })],
         [field('signature', { type: 'signature', hideLabel: true })]
     ])], 600);
     const [image] = controls(rowCells(root)[1]);
-    assert.equal(height(image), height(root));
+    assert.equal(height(image), 100);
     assert.equal(image.attributes.Sizing, 'ZoomImage');
 });
 
@@ -289,6 +289,10 @@ test('the supplied consent section wraps six half-width columns into two printab
     assert.equal(controls(cells(rows[0])[0])[0].attributes.Name, 'label_txtClientsNameInformed');
     assert.equal(controls(cells(rows[0])[1])[0].attributes.Name, 'chkInformedClientIsMinor');
     const signatureControls = controls(cells(rows[1])[0]);
+    const dateControls = controls(cells(rows[1])[1]);
+    const dateValue = dateControls.find(node => node.attributes.Name === 'txtInformedSignDate');
+    assert.equal(height(dateValue), LAYOUT.INPUT_HEIGHT);
+    assert.equal(y(dateValue), LAYOUT.LABEL_HEIGHT + LAYOUT.LABEL_VALUE_GAP);
     const image = signatureControls.find(node => node.attributes.Name === 'signature6');
     assert.equal(Number(image.attributes.SizeF.split(',')[0]), 359);
     const options = controls(signatureControls.find(node => node.attributes.Name === 'radioPanel_rdoInformedSignatureOf'));
@@ -311,6 +315,39 @@ test('incomplete column rows and offsets retain their intended blank width', () 
     })) }], 120);
     assert.equal(wrapped.children[0].children.length, 2);
     assert.equal(wrapped.children[0].children[1].children[0].children[1].attributes.Name, 'column_remaining_1');
+});
+
+test('near-full sole fields absorb small gaps but respect both fill thresholds', () => {
+    const cases = [
+        { natural: 90, available: 98, expected: 98 },
+        { natural: 89, available: 100, expected: 89 },
+        { natural: 900, available: 1000, expected: 900 },
+        { natural: 100, available: 109, expected: 100 },
+        { natural: 35, available: 38, expected: 38 }
+    ];
+    for (const type of ['table', 'columns']) for (const { natural, available, expected } of cases) {
+        const p = new ComponentProcessor(new XMLProcessor(), [], {
+            measure: text => text === 'neighbor' ? available : natural
+        });
+        const [table] = p.processComponents([cellLayout(type, [
+            [{ type: 'content', key: 'neighbor', html: 'neighbor' }],
+            [{ type: 'content', key: 'target', html: 'target' }]
+        ])], 600);
+        assert.equal(height(controls(rowCells(table)[1])[0]), expected, `${type}: ${natural}/${available}`);
+    }
+});
+
+test('near-full label/value pairs close small gaps for all label positions', () => {
+    for (const position of ['top', 'bottom', 'left-left', 'right-left']) {
+        const p = new ComponentProcessor(new XMLProcessor(), [], { measure(text, width, attrs, minimum) {
+            return text === 'neighbor' ? (/^(left|right)-/.test(position) ? 38 : 70) : minimum;
+        } });
+        const [table] = p.processComponents([cellLayout('table', [
+            [{ type: 'content', key: 'neighbor', html: 'neighbor' }], [field('value', { labelPosition: position })]
+        ])], 600);
+        const nodes = controls(rowCells(table)[1]);
+        assert.equal(Math.max(...nodes.map(node => y(node) + height(node))), /^(left|right)-/.test(position) ? 38 : 70);
+    }
 });
 
 test('HTML/content is measured once using the exact converted markup, font and padding', () => {

@@ -39,7 +39,12 @@ checks six 6-unit columns: the first four become two rows of halves; the final
 submit/empty pair is omitted.
 
 Once all cells in a table row or column layout have been measured,
-`fillSingleFieldCell` expands a sole visible field to the row's usable height.
+`fillSingleFieldCell` expands a sole visible field only when its natural layout
+occupies at least `CELL_FILL_MIN_RATIO` (0.9) of the usable row height and no
+individual control would gain more than `CELL_FILL_MAX_GROWTH` (8 report units).
+These defaults close small gaps without stretching short fields beside large
+signature/content blocks. Otherwise, the field keeps its natural height and
+position. Horizontal width filling is independent of this vertical threshold.
 Hidden and skipped components do not count as occupants. A field's label and
 output are one logical occupant: side labels share its height, while top/bottom
 labels retain their measured height and the output uses the remaining space.
