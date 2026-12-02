@@ -438,7 +438,7 @@ export class ComponentProcessor
         const originalY = this.currentY, savedItemNum = this.xmlProcessor.currentItemNum;
         const layoutId = this.columnLayoutId = (this.columnLayoutId || 0) + 1;
         const table = this.xmlProcessor.createItemNode(undefined, 'XRTable', {
-            Name: component.key || 'columns' + savedItemNum, ...definition.attributes,
+            Name: (component.key || 'columns') + '_layout_' + layoutId, ...definition.attributes,
             SizeF: containerWidth + ',0', LocationFloat: xOffset + ',' + originalY,
             KeepTogether: true, AdjustToContainerWidth: true
         });

@@ -345,7 +345,7 @@ test('incomplete column rows and offsets retain their intended blank width', () 
     assert.ok(wrapped.children[0].children[1].children[0].children[1].attributes.Name.endsWith('_column_remaining_1'));
 });
 
-test('column cell names are unique across repeated keys, nested layouts, wrapped rows and spacers', () => {
+test('column table, row and cell names are unique across repeated keys and nested layouts', () => {
     const schema = [
         { type: 'columns', key: 'reused', columns: [
             { width: 4, offset: 2, components: [field('first')] },
@@ -362,7 +362,14 @@ test('column cell names are unique across repeated keys, nested layouts, wrapped
         ...(node.attributes?.ControlType === 'XRTableCell' ? [node.attributes.Name] : []),
         ...collect(node.children || [])
     ]);
-    const names = collect(processor().processComponents(schema, 600));
+    const rendered = processor().processComponents(schema, 600);
+    const names = collect(rendered);
+    const allNames = nodes => nodes.flatMap(node => [
+        ...(node.attributes?.Name ? [node.attributes.Name] : []), ...allNames(node.children || [])
+    ]);
+    const controlNames = allNames(rendered);
+    assert.equal(new Set(controlNames).size, controlNames.length);
+    assert.notEqual(rendered[0].attributes.Name, rendered[1].attributes.Name);
     assert.ok(names.length >= 8);
     assert.equal(new Set(names).size, names.length);
     assert.ok(names.every(name => /^columns_\d+_column_/.test(name)));

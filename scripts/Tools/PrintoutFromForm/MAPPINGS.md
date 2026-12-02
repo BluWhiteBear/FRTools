@@ -37,7 +37,7 @@ single-field filling independently, with one vertical gap between rows.
 Empty and submit-only rows add no print space. The consent-section fixture
 checks six 6-unit columns: the first four become two rows of halves; the final
 submit/empty pair is omitted.
-Column cell names include a per-conversion layout identifier, including offset
+Column table and cell names include a per-conversion layout identifier, including offset
 and trailing spacer cells. This keeps names unique across multiple or nested
 Columns components even when their Form.io component keys repeat.
 
