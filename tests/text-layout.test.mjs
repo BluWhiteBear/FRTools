@@ -232,6 +232,34 @@ test('field labels and outputs are bottom aligned, including grid cells', () => 
     }
 });
 
+test('datetime output uses each component display format with safe expression quoting', () => {
+    for (const [settings, expected] of [
+        [{ format: 'MM/dd/yyyy' }, 'MM/dd/yyyy'],
+        [{ format: 'dd/MM/yyyy HH:mm' }, 'dd/MM/yyyy HH:mm'],
+        [{ format: 'yyyy-MM-dd', widget: { format: 'MM/dd/yyyy' } }, 'yyyy-MM-dd'],
+        [{ widget: { format: 'dd.MM.yyyy' } }, 'dd.MM.yyyy'],
+        [{ format: '', enableTime: false }, 'MM/dd/yyyy'],
+        [{}, 'MM/dd/yyyy hh:mm tt'],
+        [{ format: "dd 'of' MMMM yyyy" }, "dd ''of'' MMMM yyyy"]
+    ]) {
+        const [value] = processor().processComponents([field('date', { type: 'datetime', hideLabel: true, ...settings })], 300);
+        assert.equal(value.children[0].children[0].attributes.Expression, `FormatString('{0:${expected}}', [date])`);
+    }
+});
+
+test('datetime formats are also preserved in repeating grid cells', () => {
+    for (const type of ['datagrid', 'formgrid', 'editgrid']) {
+        const [grid] = processor().processComponents([{ type, key: 'dates', components: [
+            field('dateOnly', { type: 'datetime', format: 'MM/dd/yyyy' }),
+            field('dateTime', { type: 'datetime', format: 'dd-MM-yyyy HH:mm' }), field('ordinary')
+        ] }], 600);
+        const cells = grid.dataContent[0].children[0].children[0].children[0].children;
+        assert.deepEqual(cells.map(cell => cell.children[0].children[0].attributes.Expression), [
+            "FormatString('{0:MM/dd/yyyy}', [dateOnly])", "FormatString('{0:dd-MM-yyyy HH:mm}', [dateTime])", '[ordinary]'
+        ]);
+    }
+});
+
 test('signature retains natural frame height and proportional image sizing beside tall content', () => {
     const [root] = processor().processComponents([cellLayout('columns', [
         [field('tall', { label: 'Wrap label' })],

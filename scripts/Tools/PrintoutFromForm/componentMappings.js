@@ -91,7 +91,12 @@ export const COMPONENT_MAPPINGS = {
         dataType: "DateTime",
         dataField: true,
         requiresLabel: true,
-        expression: (key) => `FormatString('{0:MM/dd/yyyy hh:mm tt}', [${key}])`
+        formatInGrid: true,
+        expression: (key, component = {}) => {
+            const format = [component.format, component.widget?.format].find(value => typeof value === 'string' && value.trim()) ||
+                (component.enableTime === false ? 'MM/dd/yyyy' : 'MM/dd/yyyy hh:mm tt');
+            return `FormatString('{0:${format.replace(/'/g, "''")}}', [${key}])`;
+        }
     },
     day: {
         profile: "day",

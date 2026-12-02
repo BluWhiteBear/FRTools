@@ -170,10 +170,18 @@ getters for settings-dependent values so regeneration reads current settings.
 | `useTextAsLabel` | Put the component label on the value control |
 | `useContentAsText` / `useHtmlAsText` | Render static markup instead of a data binding |
 | `expression` | Function accepting a field key and returning a DevExpress expression |
+| `formatInGrid` | Apply the mapping's expression to repeating grid cells (for example, date display formats) |
 | `alias` | Reuse another complete mapping (for example, Edit Grid uses Data Grid) |
 
 Unknown input types retain textfield fallback with a conversion warning. An alias
 is a complete reuse; use a separate explicit entry to customize behavior.
+
+Expression functions receive `(key, component)` so formatting can use the source
+component's settings. Date/time fields use `format`, then `widget.format`, in
+standalone fields and grid cells. With neither supplied, date-only fields
+(`enableTime: false`) default to `MM/dd/yyyy`; other date/time fields retain
+`MM/dd/yyyy hh:mm tt`. Format text is copied as configured and apostrophes are
+escaped for the DevExpress expression string literal.
 
 ## Structural components
 

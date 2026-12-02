@@ -207,10 +207,11 @@ export class ComponentProcessor
                 });
 
                 // ? Add data binding for each cell
+                const mapping = getComponentMapping(column.type);
                 const binding = this.xmlProcessor.createExpressionBindings({
                     eventName: 'BeforePrint',
                     propertyName: 'Text',
-                    expression: `[${column.key}]`
+                    expression: mapping?.formatInGrid && mapping.expression ? mapping.expression(column.key, column) : `[${column.key}]`
                 });
                 cell.addChild(binding);
                 dataCells.addChild(cell);
@@ -607,7 +608,7 @@ export class ComponentProcessor
             {
                 eventName: 'BeforePrint',
                 propertyName: bindingProperty(def.controlType),
-                expression: def.expression ? def.expression(component.key) : `[${component.key}]`
+                expression: def.expression ? def.expression(component.key, component) : `[${component.key}]`
             });
             node.addChild(expressionBindings);
         }
