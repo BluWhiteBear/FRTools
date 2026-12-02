@@ -342,7 +342,33 @@ test('incomplete column rows and offsets retain their intended blank width', () 
         width: 6, components: [field('v' + i, { hideLabel: true })]
     })) }], 120);
     assert.equal(wrapped.children[0].children.length, 2);
-    assert.equal(wrapped.children[0].children[1].children[0].children[1].attributes.Name, 'column_remaining_1');
+    assert.ok(wrapped.children[0].children[1].children[0].children[1].attributes.Name.endsWith('_column_remaining_1'));
+});
+
+test('column cell names are unique across repeated keys, nested layouts, wrapped rows and spacers', () => {
+    const schema = [
+        { type: 'columns', key: 'reused', columns: [
+            { width: 4, offset: 2, components: [field('first')] },
+            { width: 6, components: [field('second')] },
+            { width: 6, components: [field('third')] }
+        ] },
+        { type: 'columns', key: 'reused', columns: [
+            { width: 6, components: [{ type: 'columns', key: 'nested', columns: [
+                { width: 4, offset: 2, components: [field('fourth')] }
+            ] }] }
+        ] }
+    ];
+    const collect = nodes => nodes.flatMap(node => [
+        ...(node.attributes?.ControlType === 'XRTableCell' ? [node.attributes.Name] : []),
+        ...collect(node.children || [])
+    ]);
+    const names = collect(processor().processComponents(schema, 600));
+    assert.ok(names.length >= 8);
+    assert.equal(new Set(names).size, names.length);
+    assert.ok(names.every(name => /^columns_\d+_column_/.test(name)));
+    assert.ok(names.some(name => name.includes('_column_offset_')));
+    assert.ok(names.some(name => name.includes('_column_remaining_')));
+    assert.deepEqual(collect(processor().processComponents(schema, 600)), names);
 });
 
 test('near-full sole fields absorb small gaps but respect both fill thresholds', () => {

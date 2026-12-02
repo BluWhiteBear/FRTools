@@ -455,7 +455,7 @@ export class ComponentProcessor
             let rowHeight = 0, used = 0;
             const addCell = (units, name) => {
                 const cell = this.xmlProcessor.createItemNode(cells.children.length + 1, 'XRTableCell', {
-                    ...definition.cellAttributes, Name: name,
+                    ...definition.cellAttributes, Name: 'columns_' + layoutId + '_' + name,
                     Weight: String(units / 12), WidthF: String(containerWidth * units / 12)
                 });
                 cells.addChild(cell);
