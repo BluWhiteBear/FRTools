@@ -2,10 +2,9 @@
 function renderFormInIframe(formDefinition)
 {
     const iframe = document.getElementById('formio-frame');
-    const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
     
     // Create isolated HTML document with only Bootstrap CSS
-    const iframeContent = `
+    iframe.srcdoc = `
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -24,7 +23,7 @@ function renderFormInIframe(formDefinition)
     <div id="formio-container"></div>
     <script src="https://cdn.form.io/formiojs/formio.full.min.js"><\/script>
     <script>
-        const formDefinition = ${JSON.stringify(formDefinition)};
+        const formDefinition = ${JSON.stringify(formDefinition).replace(/</g, '\\u003c')};
         const options = {
             sanitize: true,
             noAlerts: false,
@@ -49,10 +48,6 @@ function renderFormInIframe(formDefinition)
     <\/script>
 </body>
 </html>`;
-
-    iframeDoc.open();
-    iframeDoc.write(iframeContent);
-    iframeDoc.close();
 }
 
 // Listen for iframe resize messages
@@ -69,103 +64,172 @@ window.addEventListener('message', function(event)
     }
 });
 
-// Handle file upload and tab population
-document.getElementById('fileUpload').addEventListener('change', function(event)
+function* walkComponents(components)
 {
-    const file = event.target.files[0];
-    if (!file) return;
-    
-    const reader = new FileReader();
-
-    reader.onload = function(e)
+    if (!Array.isArray(components)) return;
+    for (const component of components)
     {
-        try
+        if (!component || typeof component !== 'object' || Array.isArray(component))
         {
-            const formioData = JSON.parse(e.target.result);
-            
-            // Load client and server scripts
-            const clientScript = formioData.ClientSideScript || '';
-            const serverScript = formioData.ServerSideScript || '';
-
-            // Get the form definition
-            let formDefinition = formioData.FormioTemplate ? 
-                JSON.parse(formioData.FormioTemplate) : 
-                formioData;
-
-            // Clean up problematic conditional logic
-            const cleanComponent = (comp) => {
-                if (comp.conditional)
-                {
-                    delete comp.conditional;
-                }
-
-                if (comp.customConditional)
-                {
-                    delete comp.customConditional;
-                }
-
-                if (comp.components)
-                {
-                    comp.components = comp.components.map(c => cleanComponent(c));
-                }
-
-                return comp;
-            };
-
-            // Clean up form definition
-            if (formDefinition.components)
-            {
-                formDefinition.components = formDefinition.components.map(c => cleanComponent(c));
-            }
-
-            // Extract embedded scripts if they're not provided directly
-            if (!clientScript && !serverScript)
-            {
-                const { extractedClientScript, extractedServerScript } = extractScriptsFromForm(formDefinition);
-                
-                // Update script editors with either provided or extracted scripts
-                document.getElementById('clientScriptEditor').textContent = extractedClientScript;
-                document.getElementById('serverScriptEditor').textContent = extractedServerScript;
-            } 
-            else
-            {
-                // Use provided scripts
-                document.getElementById('clientScriptEditor').textContent = clientScript;
-                document.getElementById('serverScriptEditor').textContent = serverScript;
-            }
-
-            // Format and display template JSON
-            document.getElementById('templateEditor').textContent = JSON.stringify(formDefinition, null, 2);
-
-            // Show preview container
-            const previewContainer = document.querySelector('.preview-container');
-            previewContainer.style.display = 'block';
-
-            // Render Form.io in isolated iframe
-            renderFormInIframe(formDefinition);
-
-            // Set up copy buttons
-            setupCopyButtons();
-
-            // Highlight code in all editors
-            Prism.highlightAll();
-
-            // Switch to viewer tab
-            document.getElementById('viewer-tab').click();
-
-        } 
-        catch (error) 
-        {
-            console.error('Error parsing form definition:', error);
-
-            formContainer.innerHTML = `
-                <div class="alert alert-danger">
-                    Error parsing form: ${error.message}
-                </div>`;
+            throw new Error('The form contains an invalid component.');
         }
-    };
 
-    reader.readAsText(file);
+        yield component;
+        yield* walkComponents(component.components);
+
+        const columns = Array.isArray(component.columns) ? component.columns : [];
+        const rows = Array.isArray(component.rows) ? component.rows : [];
+        const tabs = Array.isArray(component.tabs) ? component.tabs : [];
+        for (const layout of [...columns, ...rows.flat(), ...tabs])
+        {
+            yield* walkComponents(layout?.components);
+        }
+    }
+}
+
+async function readFormFile(file)
+{
+    const formioData = JSON.parse(await file.text());
+    const template = formioData?.FormioTemplate || formioData;
+    const formDefinition = typeof template === 'string' ? JSON.parse(template) : template;
+    if (!Array.isArray(formDefinition?.components))
+    {
+        throw new Error('The form must contain a components array.');
+    }
+
+    const nestedSubforms = [...walkComponents(formDefinition.components)]
+        .filter(component => component.type === 'nestedsubform');
+    return { formioData, formDefinition, nestedSubforms };
+}
+
+// Match the preview's existing conditional cleanup for each uploaded form.
+function cleanFormComponents(components)
+{
+    for (const component of components)
+    {
+        if (component.conditional) delete component.conditional;
+        if (component.customConditional) delete component.customConditional;
+        if (Array.isArray(component.components)) cleanFormComponents(component.components);
+    }
+}
+
+function promptForSubform(name, formId)
+{
+    const dialog = document.getElementById('nestedSubformDialog');
+    const fileInput = document.getElementById('nestedSubformFile');
+    const reference = document.getElementById('nestedSubformReference');
+    const errorMessage = document.getElementById('nestedSubformError');
+    document.getElementById('nestedSubformName').textContent = name;
+    reference.textContent = formId ? `Form ID ${formId}` : '';
+    reference.hidden = !formId;
+    fileInput.value = '';
+    fileInput.disabled = false;
+    errorMessage.hidden = true;
+
+    return new Promise(resolve => {
+        const listeners = new AbortController();
+        let uploadedForm = null;
+        dialog.addEventListener('close', () => {
+            listeners.abort();
+            resolve(uploadedForm);
+        }, { once: true });
+
+        fileInput.addEventListener('change', async () => {
+            const file = fileInput.files[0];
+            if (!file) return;
+
+            fileInput.disabled = true;
+            errorMessage.hidden = true;
+            try
+            {
+                const subform = await readFormFile(file);
+                if (listeners.signal.aborted || !dialog.open) return;
+                uploadedForm = subform;
+                dialog.close();
+            }
+            catch (error)
+            {
+                if (listeners.signal.aborted || !dialog.open) return;
+                errorMessage.textContent = `Could not load the subform. ${error.message}`;
+                errorMessage.hidden = false;
+                fileInput.value = '';
+                fileInput.disabled = false;
+                fileInput.focus();
+            }
+        }, { signal: listeners.signal });
+
+        dialog.showModal();
+    });
+}
+
+async function resolveNestedSubforms(nestedSubforms, parentName = '')
+{
+    for (const component of nestedSubforms)
+    {
+        const label = component.label || component.key || 'Nested subform';
+        const name = parentName ? `${parentName} / ${label}` : label;
+        const uploadedForm = await promptForSubform(name, component.form);
+        if (!uploadedForm) continue;
+
+        const { formDefinition, nestedSubforms: childSubforms } = uploadedForm;
+        cleanFormComponents(formDefinition.components);
+        await resolveNestedSubforms(childSubforms, name);
+
+        // A Form.io container renders the uploaded fields under the subform's key.
+        component.type = 'container';
+        component.input = true;
+        component.components = formDefinition.components;
+    }
+}
+
+// Handle file upload and tab population
+const formUpload = document.getElementById('fileUpload');
+formUpload.addEventListener('change', async () => {
+    const file = formUpload.files[0];
+    if (!file) return;
+
+    const errorMessage = document.getElementById('formUploadError');
+    errorMessage.hidden = true;
+    formUpload.disabled = true;
+    formUpload.value = '';
+
+    try
+    {
+        const { formioData, formDefinition, nestedSubforms } = await readFormFile(file);
+        cleanFormComponents(formDefinition.components);
+
+        let clientScript = formioData.ClientSideScript || '';
+        let serverScript = formioData.ServerSideScript || '';
+        if (!clientScript && !serverScript)
+        {
+            const { extractedClientScript, extractedServerScript } = extractScriptsFromForm(formDefinition);
+            clientScript = extractedClientScript;
+            serverScript = extractedServerScript;
+        }
+
+        const templateJson = JSON.stringify(formDefinition, null, 2);
+        await resolveNestedSubforms(nestedSubforms);
+
+        document.getElementById('clientScriptEditor').textContent = clientScript;
+        document.getElementById('serverScriptEditor').textContent = serverScript;
+        document.getElementById('templateEditor').textContent = templateJson;
+        document.querySelector('.preview-container').style.display = 'block';
+        renderFormInIframe(formDefinition);
+
+        setupCopyButtons();
+        Prism.highlightAll();
+        document.getElementById('viewer-tab').click();
+    }
+    catch (error)
+    {
+        console.error('Error loading form:', error);
+        errorMessage.textContent = `Could not load the form. ${error.message}`;
+        errorMessage.hidden = false;
+    }
+    finally
+    {
+        formUpload.disabled = false;
+    }
 });
 
 // Function to extract embedded client and server scripts from form definition
@@ -213,59 +277,10 @@ function extractScriptsFromForm(formDefinition)
         }
     }
 
-    // Recursive function to walk through all components and extract scripts
-    function walkComponents(components)
+    for (const component of walkComponents(formDefinition.components))
     {
-        if (!components) return;
-        
-        components.forEach(component => {
-            processComponent(component);
-
-            // Recursively process nested components
-            if (component.components)
-            {
-                walkComponents(component.components);
-            }
-
-            // Handle columns
-            if (component.columns)
-            {
-                component.columns.forEach(col => {
-                    if (col.components)
-                    {
-                        walkComponents(col.components);
-                    }
-                });
-            }
-
-            // Handle rows
-            if (component.rows)
-            {
-                component.rows.forEach(row => {
-                    row.forEach(col => {
-                        if (col.components)
-                        {
-                            walkComponents(col.components);
-                        }
-                    });
-                });
-            }
-
-            // Handle tabs
-            if (component.tabs)
-            {
-                component.tabs.forEach(tab => {
-                    if (tab.components)
-                    {
-                        walkComponents(tab.components);
-                    }
-                });
-            }
-        });
+        processComponent(component);
     }
-
-    // Process all components
-    walkComponents(formDefinition.components || []);
 
     return {
         extractedClientScript: clientScript || '// No client-side scripts found',

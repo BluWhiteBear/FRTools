@@ -79,6 +79,7 @@
                             <label for="fileUpload" class="form-label h5 mb-3 text-light">Upload Form.io JSON File</label>
                             <input type="file" id="fileUpload" class="form-control form-control-lg" accept=".json" style="max-width: 400px;">
                         </div>
+                        <div id="formUploadError" class="alert alert-danger" role="alert" hidden></div>
                     </div>
 
                     <!-- Form Viewer Tab -->
@@ -125,6 +126,19 @@
             </div>
         </div>
     </div>
+
+    <dialog id="nestedSubformDialog" aria-labelledby="nestedSubformTitle"
+        class="bg-dark text-light border border-secondary rounded-3 p-4 shadow" style="width: min(30rem, calc(100% - 2rem));">
+        <h2 id="nestedSubformTitle" class="h5 mb-3">Upload nested subform</h2>
+        <p id="nestedSubformName" class="fw-semibold text-break mb-1"></p>
+        <p id="nestedSubformReference" class="small text-break mb-3" hidden></p>
+        <label for="nestedSubformFile" class="form-label mt-2">Form.io JSON file</label>
+        <input type="file" id="nestedSubformFile" class="form-control" accept=".json" autofocus>
+        <div id="nestedSubformError" class="alert alert-danger mt-3 mb-0" role="alert" hidden></div>
+        <form method="dialog" class="d-flex justify-content-end mt-4">
+            <button type="submit" class="btn btn-outline-light">Skip subform</button>
+        </form>
+    </dialog>
 
     <!-- Footer -->
     <div id="footer-placeholder"></div>
