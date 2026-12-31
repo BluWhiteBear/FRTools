@@ -127,16 +127,31 @@
         </div>
     </div>
 
+    <dialog id="reuseSubformsDialog" aria-labelledby="reuseSubformsTitle" aria-describedby="reuseSubformsDescription"
+        class="bg-dark text-light border border-secondary rounded-3 p-4 shadow" style="width: min(30rem, calc(100% - 2rem));">
+        <h2 id="reuseSubformsTitle" class="h5 mb-3">Reuse nested subform files?</h2>
+        <p id="reuseSubformsDescription">The viewer will reopen the files you previously selected for these subforms. Your browser may ask for read access.</p>
+        <ul id="savedSubformFiles" class="text-break"></ul>
+        <form method="dialog" class="d-flex flex-wrap justify-content-end gap-2 mt-4">
+            <button type="submit" value="choose" class="btn btn-outline-light">Choose files</button>
+            <button type="submit" value="reuse" class="btn btn-primary" autofocus>Reuse files</button>
+        </form>
+    </dialog>
+
     <dialog id="nestedSubformDialog" aria-labelledby="nestedSubformTitle"
         class="bg-dark text-light border border-secondary rounded-3 p-4 shadow" style="width: min(30rem, calc(100% - 2rem));">
         <h2 id="nestedSubformTitle" class="h5 mb-3">Upload nested subform</h2>
         <p id="nestedSubformName" class="fw-semibold text-break mb-1"></p>
         <p id="nestedSubformReference" class="small text-break mb-3" hidden></p>
-        <label for="nestedSubformFile" class="form-label mt-2">Form.io JSON file</label>
-        <input type="file" id="nestedSubformFile" class="form-control" accept=".json" autofocus>
-        <div id="nestedSubformError" class="alert alert-danger mt-3 mb-0" role="alert" hidden></div>
-        <form method="dialog" class="d-flex justify-content-end mt-4">
+        <div id="nestedSubformFileInput">
+            <label for="nestedSubformFile" class="form-label mt-2">Form.io JSON file</label>
+            <input type="file" id="nestedSubformFile" class="form-control" accept=".json">
+        </div>
+        <p id="nestedSubformError" class="alert alert-warning mt-3 mb-0" role="alert" hidden></p>
+        <form method="dialog" class="d-flex flex-wrap justify-content-end gap-2 mt-4">
             <button type="submit" class="btn btn-outline-light">Skip subform</button>
+            <button type="button" id="chooseNestedSubformFile" class="btn btn-outline-light" hidden>Choose JSON file</button>
+            <button type="button" id="openSavedSubformFile" class="btn btn-primary" hidden>Open saved file</button>
         </form>
     </dialog>
 
