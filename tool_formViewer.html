@@ -33,7 +33,7 @@
         <!-- Header Section -->
         <header class="text-center mb-5">
             <h1 class="display-4 fw-bold mb-2">Form Viewer</h1>
-            <p class="text-light">Previews Form.io forms and extracts their Server/Client scripts</p>
+            <p class="text-light">Previews Form.io forms and extracts their client, server, and Classic scripts</p>
         </header>
 
         <!-- Card Section -->
@@ -59,6 +59,11 @@
                     <li class="nav-item">
                         <a class="nav-link" id="serverscript-tab" data-bs-toggle="tab" href="#serverscript">
                             <i class="bi bi-code-slash"></i> Server Script
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" id="classicscript-tab" data-bs-toggle="tab" href="#classicscript" aria-controls="classicscript">
+                            <i class="bi bi-code-slash"></i> Classic Script
                         </a>
                     </li>
                     <li class="nav-item">
@@ -109,6 +114,18 @@
                                 <button id="copyServerScriptBtn" class="btn btn-sm btn-primary">Copy Script</button>
                             </div>
                             <pre class="code-editor"><code id="serverScriptEditor" class="language-vbnet" contenteditable="true" spellcheck="false"></code></pre>
+                        </div>
+                    </div>
+
+                    <!-- Classic Script Tab -->
+                    <div class="tab-pane fade" id="classicscript" role="tabpanel" aria-labelledby="classicscript-tab">
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <h5 class="mb-0 text-light">Classic Script</h5>
+                                <button id="copyClassicScriptBtn" class="btn btn-sm btn-primary" disabled>Copy Script</button>
+                            </div>
+                            <p id="classicScriptEmpty" class="text-light mb-0">No Classic script available.</p>
+                            <pre class="code-editor" hidden><code id="classicScriptEditor" class="language-vbnet" contenteditable="true" spellcheck="false"></code></pre>
                         </div>
                     </div>
 

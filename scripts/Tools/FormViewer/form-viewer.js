@@ -408,6 +408,15 @@ formUpload.addEventListener('change', async () => {
 
         document.getElementById('clientScriptEditor').textContent = clientScript;
         document.getElementById('serverScriptEditor').textContent = serverScript;
+
+        const classicScript = typeof formioData.ClassicFormScript === 'string' ? formioData.ClassicFormScript : '';
+        const hasClassicScript = Boolean(classicScript.trim());
+        const classicEditor = document.getElementById('classicScriptEditor');
+        classicEditor.textContent = classicScript;
+        classicEditor.parentElement.hidden = !hasClassicScript;
+        document.getElementById('classicScriptEmpty').hidden = hasClassicScript;
+        document.getElementById('copyClassicScriptBtn').disabled = !hasClassicScript;
+
         document.getElementById('templateEditor').textContent = templateJson;
         document.querySelector('.preview-container').style.display = 'block';
         renderFormInIframe(formDefinition);
@@ -490,6 +499,7 @@ function setupCopyButtons()
     const copyButtons = {
         'copyClientScriptBtn': 'clientScriptEditor',
         'copyServerScriptBtn': 'serverScriptEditor',
+        'copyClassicScriptBtn': 'classicScriptEditor',
         'copyTemplateBtn': 'templateEditor'
     };
 
